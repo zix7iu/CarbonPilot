@@ -1,0 +1,15 @@
+{
+  "baseCurrency": "USD",
+  "version": "demo-2026-08",
+  "label": "Demo fixed FX estimate",
+  "ratesToUsd": {
+    "USD": 1,
+    "CNY": 0.14,
+    "EUR": 1.1,
+    "GBP": 1.28,
+    "JPY": 0.0067,
+    "AUD": 0.66,
+    "SGD": 0.75,
+    "CAD": 0.73
+  }
+}

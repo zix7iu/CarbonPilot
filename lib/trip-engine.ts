@@ -1,4 +1,5 @@
 import employeesData from "@/data/employees.json";
+import fxRatesData from "@/data/fx-rates.json";
 import routesData from "@/data/routes.json";
 import type {
   DemoRoute,
@@ -12,6 +13,16 @@ import type {
 
 export const EMPLOYEES = employeesData as Employee[];
 export const ROUTES = routesData as DemoRoute[];
+
+export type SupportedCurrency = keyof typeof fxRatesData.ratesToUsd;
+export type BudgetScope = "total" | "per_traveler";
+
+export const DEMO_FX = fxRatesData as {
+  baseCurrency: "USD";
+  version: string;
+  label: string;
+  ratesToUsd: Record<SupportedCurrency, number>;
+};
 
 const EMISSION_FACTORS_KG_PER_PKM: Record<Exclude<TravelMode, "virtual">, number> = {
   train: 0.014,
@@ -271,6 +282,28 @@ function editDistance(left: string, right: string) {
 
 export function canonicalizeSupportedCity(value: string | null, role?: "origin" | "destination") {
   if (!value) return null;
+  const aliasKey = value.toLowerCase().replace(/[^a-z]/g, "");
+  const aliases: Record<string, string> = {
+    lhr: "London", london: "London",
+    cdg: "Paris", paris: "Paris",
+    ber: "Berlin", berlin: "Berlin",
+    mad: "Madrid", madrid: "Madrid",
+    nyc: "New York", jfk: "New York", ewr: "New York", newyork: "New York",
+    bos: "Boston", boston: "Boston",
+    sin: "Singapore", singapore: "Singapore",
+    hnd: "Tokyo", nrt: "Tokyo", tokyo: "Tokyo",
+    kix: "Osaka", itm: "Osaka", osaka: "Osaka",
+    syd: "Sydney", sydney: "Sydney",
+    fra: "Frankfurt", frankfurt: "Frankfurt",
+    ams: "Amsterdam", amsterdam: "Amsterdam",
+    bru: "Brussels", brussels: "Brussels",
+    sfo: "San Francisco", sanfrancisco: "San Francisco",
+    lax: "Los Angeles", losangeles: "Los Angeles",
+  };
+  const alias = aliases[aliasKey];
+  if (alias && ROUTES.some((route) => (role === "origin" ? route.origin : role === "destination" ? route.destination : `${route.origin}|${route.destination}`).includes(alias))) {
+    return alias;
+  }
   const cities = [
     ...new Set(
       ROUTES.map((route) => (role === "origin" ? route.origin : role === "destination" ? route.destination : [route.origin, route.destination])).flat(),
@@ -283,6 +316,69 @@ export function canonicalizeSupportedCity(value: string | null, role?: "origin" 
   const best = ranked[0];
   if (!best || (ranked[1]?.distance === best.distance && best.distance > 0)) return null;
   return best.distance <= Math.max(1, Math.ceil(best.city.length * 0.3)) ? best.city : null;
+}
+
+export interface ExtractedBudget {
+  amount: number | null;
+  currency: SupportedCurrency | null;
+  scope: BudgetScope | null;
+  travelers: number | null;
+}
+
+export function normalizeBudgetToUsd(extracted: ExtractedBudget) {
+  if (extracted.amount === null) return { budget: null, explanation: null };
+  const currency = extracted.currency ?? "USD";
+  const scope = extracted.scope ?? "total";
+  if (scope === "per_traveler" && extracted.travelers === null) {
+    return {
+      budget: null,
+      explanation: `${currency} ${extracted.amount.toLocaleString()} per traveler recognized; add the number of travelers to calculate the total budget.`,
+    };
+  }
+  const travelers = scope === "per_traveler" ? extracted.travelers ?? 1 : 1;
+  const rate = DEMO_FX.ratesToUsd[currency];
+  const budget = Math.round(extracted.amount * travelers * rate);
+  const parts = [`${currency} ${extracted.amount.toLocaleString()}`];
+  if (scope === "per_traveler") parts.push(`per traveler × ${travelers}`);
+  if (currency !== "USD") parts.push(`× ${rate} demo FX`);
+  return {
+    budget,
+    explanation: `${parts.join(" ")} = USD ${budget.toLocaleString()} total (${DEMO_FX.version}).`,
+  };
+}
+
+function parseBudgetMention(input: string): Omit<ExtractedBudget, "travelers"> {
+  const normalized = input.toLowerCase().replaceAll(",", "");
+  const currencyPatterns: Array<[SupportedCurrency, RegExp[]]> = [
+    ["CNY", [/(?:rmb|cny|yuan|人民币|元)\s*([\d.]+)\s*(k|thousand|万)?/i, /([\d.]+)\s*(k|thousand|万)?\s*(?:rmb|cny|yuan|人民币|元)/i]],
+    ["EUR", [/(?:€|eur|euros?)\s*([\d.]+)\s*(k|thousand)?/i, /([\d.]+)\s*(k|thousand)?\s*(?:eur|euros?)/i]],
+    ["GBP", [/(?:£|gbp|pounds?)\s*([\d.]+)\s*(k|thousand)?/i, /([\d.]+)\s*(k|thousand)?\s*(?:gbp|pounds?)/i]],
+    ["JPY", [/(?:¥|jpy|yen)\s*([\d.]+)\s*(k|thousand|万)?/i, /([\d.]+)\s*(k|thousand|万)?\s*(?:jpy|yen)/i]],
+    ["AUD", [/(?:aud|a\$)\s*([\d.]+)\s*(k|thousand)?/i, /([\d.]+)\s*(k|thousand)?\s*(?:aud)/i]],
+    ["SGD", [/(?:sgd|s\$)\s*([\d.]+)\s*(k|thousand)?/i, /([\d.]+)\s*(k|thousand)?\s*(?:sgd)/i]],
+    ["CAD", [/(?:cad|c\$)\s*([\d.]+)\s*(k|thousand)?/i, /([\d.]+)\s*(k|thousand)?\s*(?:cad)/i]],
+    ["USD", [/(?:usd|us\$|\$)\s*([\d.]+)\s*(k|thousand)?/i, /([\d.]+)\s*(k|thousand)?\s*(?:usd|dollars?)/i]],
+  ];
+  let amount: number | null = null;
+  let currency: SupportedCurrency | null = null;
+  for (const [candidateCurrency, patterns] of currencyPatterns) {
+    const match = patterns.map((pattern) => normalized.match(pattern)).find(Boolean);
+    if (!match) continue;
+    const multiplier = match[2]?.toLowerCase() === "万" ? 10_000 : match[2] ? 1_000 : 1;
+    amount = Number(match[1]) * multiplier;
+    currency = candidateCurrency;
+    break;
+  }
+  if (amount === null) {
+    const budgetOnly = normalized.match(/budget(?:\s+(?:of|is|around|about|up to))?\s*([\d.]+)\s*(k|thousand)?/i);
+    if (budgetOnly) {
+      amount = Number(budgetOnly[1]) * (budgetOnly[2] ? 1_000 : 1);
+      currency = "USD";
+    }
+  }
+  const perTraveler = /(?:per\s*(?:person|travell?er)|each|每人|人均)/i.test(normalized)
+    || /(?:for\s+(?:one|1)\b).*(?:total|altogether|共)\s*\d+\s*(?:people|persons?|travell?ers?|人)/i.test(normalized);
+  return { amount, currency, scope: perTraveler ? "per_traveler" : amount === null ? null : "total" };
 }
 
 function parseDepartureDate(input: string, now: Date) {
@@ -353,9 +449,11 @@ export function deterministicParseIntent(input: string, now = new Date()) {
   const origin = exactRoute?.origin ?? canonicalizeSupportedCity(originPhrase, "origin");
   const destination = exactRoute?.destination ?? canonicalizeSupportedCity(destinationPhrase, "destination");
   const route = origin && destination ? findRoute(origin, destination) : undefined;
-  const money = input.match(/(?:\$|£|€)\s?(\d[\d,]*)|(?:budget(?: of| is)?\s*)(\d[\d,]*)/i);
   const time = input.match(/(?:by|before)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
-  const travelers = input.match(/(\d+)\s*(?:travellers?|travelers?|people|employees)/i);
+  const travelers = input.match(/(\d+)\s*(?:travellers?|travelers?|people|persons?|employees|人)/i);
+  const travelerCount = travelers ? Number(travelers[1]) : null;
+  const extractedBudget = parseBudgetMention(input);
+  const normalizedBudget = normalizeBudgetToUsd({ ...extractedBudget, travelers: travelerCount });
   const purpose = normalized.includes("internal")
     ? "Internal" as const
     : normalized.includes("enablement") || normalized.includes("training")
@@ -373,11 +471,11 @@ export function deterministicParseIntent(input: string, now = new Date()) {
     departureDate: parseDepartureDate(input, now),
     arriveBy: time?.[1] ? to24Hour(time[1]) : null,
     purpose,
-    budget: money ? Number((money[1] ?? money[2]).replaceAll(",", "")) : null,
-    travelers: travelers ? Number(travelers[1]) : null,
-    note: route
+    budget: normalizedBudget.budget,
+    travelers: travelerCount,
+    note: normalizedBudget.explanation ?? (route
       ? "Structured with deterministic fallback. Obvious city spelling errors are normalized to a supported demo route."
-      : "Partial details were extracted; unsupported or missing fields remain blank.",
+      : "Partial details were extracted; unsupported or missing fields remain blank."),
   };
 }
 

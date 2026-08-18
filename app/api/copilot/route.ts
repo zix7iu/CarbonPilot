@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { approvalSummarySchema, copilotRequestSchema, parsedIntentSchema } from "@/lib/schemas";
-import { canonicalizeSupportedCity, deterministicParseIntent } from "@/lib/trip-engine";
+import { canonicalizeSupportedCity, deterministicParseIntent, normalizeBudgetToUsd } from "@/lib/trip-engine";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -28,11 +28,23 @@ const parsedIntentResponseFormat = {
             { type: "null" },
           ],
         },
-        budget: { anyOf: [{ type: "number", minimum: 0 }, { type: "null" }] },
+        budgetAmount: { anyOf: [{ type: "number", minimum: 0 }, { type: "null" }] },
+        budgetCurrency: {
+          anyOf: [
+            { type: "string", enum: ["USD", "CNY", "EUR", "GBP", "JPY", "AUD", "SGD", "CAD"] },
+            { type: "null" },
+          ],
+        },
+        budgetScope: {
+          anyOf: [{ type: "string", enum: ["total", "per_traveler"] }, { type: "null" }],
+        },
         travelers: { anyOf: [{ type: "integer", minimum: 1, maximum: 20 }, { type: "null" }] },
-        note: { type: "string" },
+        clarification: { anyOf: [{ type: "string" }, { type: "null" }] },
       },
-      required: ["origin", "destination", "departureDate", "arriveBy", "purpose", "budget", "travelers", "note"],
+      required: [
+        "origin", "destination", "departureDate", "arriveBy", "purpose",
+        "budgetAmount", "budgetCurrency", "budgetScope", "travelers", "clarification",
+      ],
       additionalProperties: false,
     },
   },
@@ -93,16 +105,37 @@ function mergeParsedIntent(
   ai: typeof parsedIntentSchema._output,
   fallback: ReturnType<typeof deterministicParseIntent>,
 ) {
-  return {
+  const travelers = ai.travelers ?? fallback.travelers;
+  const normalizedBudget = normalizeBudgetToUsd({
+    amount: ai.budgetAmount,
+    currency: ai.budgetCurrency,
+    scope: ai.budgetScope,
+    travelers,
+  });
+  const merged = {
     origin: canonicalizeSupportedCity(ai.origin, "origin") ?? fallback.origin,
     destination: canonicalizeSupportedCity(ai.destination, "destination") ?? fallback.destination,
     departureDate: ai.departureDate ?? fallback.departureDate,
     arriveBy: ai.arriveBy ?? fallback.arriveBy,
     purpose: ai.purpose ?? fallback.purpose,
-    budget: ai.budget ?? fallback.budget,
-    travelers: ai.travelers ?? fallback.travelers,
-    note: ai.note || "AI extracted the details provided; missing fields remain blank.",
+    budget: normalizedBudget.budget ?? fallback.budget,
+    travelers,
   };
+  const missing = [
+    !merged.origin && "origin",
+    !merged.destination && "destination",
+    !merged.departureDate && "departure date",
+    !merged.arriveBy && "arrival time",
+    !merged.purpose && "business purpose",
+    merged.budget === null && "budget",
+    merged.travelers === null && "travelers",
+  ].filter(Boolean);
+  const notes = [
+    normalizedBudget.explanation,
+    ai.clarification,
+    missing.length ? `Still needed: ${missing.join(", ")}.` : "All trip fields were recognized.",
+  ].filter(Boolean);
+  return { ...merged, note: notes.join(" ") };
 }
 
 function fallbackDetails(error: unknown) {
@@ -183,7 +216,11 @@ export async function POST(request: NextRequest) {
           {
             role: "system",
             content:
-              `Extract every explicitly stated or clearly implied business travel field, even when the request is incomplete. Today is ${today}. Resolve relative dates such as tomorrow or next Friday and return departureDate as YYYY-MM-DD. Normalize obvious spelling mistakes to these supported cities only: London, Paris, Berlin, Madrid, New York, Boston, Singapore, Tokyo, Osaka, Sydney, Frankfurt, Amsterdam, Brussels, San Francisco, Los Angeles. Valid city pairs are London-Paris, Berlin-Madrid, New York-Boston, New York-Singapore, Tokyo-Osaka, Sydney-Frankfurt, Amsterdam-Brussels, San Francisco-Los Angeles. A city may still be returned when its counterpart is missing. Return null only for each individual field that is missing, ambiguous, or unsupported. Return arriveBy as 24-hour HH:MM. Do not invent prices, schedules, emissions, policy rules, or facts the user did not imply. Map meeting/customer/client to Customer meeting; training to Enablement.`,
+              `Extract every explicitly stated or clearly implied business travel field from English or Chinese, even when the request is incomplete. Today is ${today}. Resolve relative dates such as tomorrow, next Friday, 明天, or 下周五 and return departureDate as YYYY-MM-DD. Normalize airport codes, aliases, and obvious spelling mistakes to these supported cities only: London/LHR, Paris/CDG, Berlin/BER, Madrid/MAD, New York/NYC/JFK/EWR, Boston/BOS, Singapore/SIN, Tokyo/HND/NRT, Osaka/KIX/ITM, Sydney/SYD, Frankfurt/FRA, Amsterdam/AMS, Brussels/BRU, San Francisco/SFO, Los Angeles/LAX. Valid city pairs are London-Paris, Berlin-Madrid, New York-Boston, New York-Singapore, Tokyo-Osaka, Sydney-Frankfurt, Amsterdam-Brussels, San Francisco-Los Angeles. A city may still be returned when its counterpart is missing.
+
+For money, extract the stated numeric amount without doing currency conversion or multiplication. Normalize RMB, yuan, 人民币, and 元 to CNY; dollars or $ to USD. Set budgetScope to per_traveler only when the user says per person, each, 每人, 人均, or clearly gives a one-person price followed by a larger total traveler count. Otherwise use total. Example: "$300 dollars for 1, total 2 people" means budgetAmount 300, USD, per_traveler, travelers 2. "Budget $300 for 2 people" means USD 300 total. "3000 RMB" means CNY 3000 total. Code will perform all arithmetic and FX conversion.
+
+Return null for each individual field that is missing, ambiguous, or unsupported. Return arriveBy as 24-hour HH:MM. Use clarification only for a genuine conflict or ambiguity, not merely to list missing fields, and always write clarification in English. Do not invent prices, schedules, emissions, exchange rates, policy rules, or facts the user did not imply. Map meeting/customer/client/客户拜访 to Customer meeting; training/培训 to Enablement; internal/内部会议 to Internal; conference/大会 to Conference; partner/合作伙伴 to Partner visit.`,
           },
           { role: "user", content: parsed.data.input },
         ],

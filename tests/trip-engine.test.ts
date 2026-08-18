@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPLOYEES, calculateBudget, calculateEmissionKg, deterministicParseIntent, findRoute, generateOptions } from "@/lib/trip-engine";
+import { EMPLOYEES, calculateBudget, calculateEmissionKg, deterministicParseIntent, findRoute, generateOptions, normalizeBudgetToUsd } from "@/lib/trip-engine";
 
 describe("trip engine", () => {
   it("calculates emissions deterministically from route distance and mode factor", () => {
@@ -92,6 +92,34 @@ describe("trip engine", () => {
       destination: null,
       departureDate: "2026-08-25",
       purpose: null,
+    });
+  });
+
+  it("converts a CNY total budget using a deterministic demo FX rate", () => {
+    expect(normalizeBudgetToUsd({ amount: 3000, currency: "CNY", scope: "total", travelers: 2 })).toEqual({
+      budget: 420,
+      explanation: "CNY 3,000 × 0.14 demo FX = USD 420 total (demo-2026-08).",
+    });
+    expect(deterministicParseIntent("New York to Boston, 3000 RMB budget for 2 people")).toMatchObject({
+      budget: 420,
+      travelers: 2,
+    });
+  });
+
+  it("calculates a per-traveler budget as a deterministic total", () => {
+    expect(deterministicParseIntent("New York to Boston, $300 dollars for 1, total 2 people")).toMatchObject({
+      origin: "New York",
+      destination: "Boston",
+      budget: 600,
+      travelers: 2,
+    });
+  });
+
+  it("normalizes supported airport aliases without AI", () => {
+    expect(deterministicParseIntent("From NYC to BOS tomorrow for a client meeting")).toMatchObject({
+      origin: "New York",
+      destination: "Boston",
+      purpose: "Customer meeting",
     });
   });
 

@@ -74,6 +74,20 @@ The Route Handler at `app/api/copilot/route.ts`:
 - falls back for missing keys, timeouts, API errors, invalid schemas, or unverified numeric output;
 - never asks the model to calculate emissions, prices, duration, budgets, policies, option feasibility, rankings, or scenario outcomes.
 
+### Natural-language normalization
+
+The AI extracts semantic operands rather than final decision numbers. For example,
+it identifies a stated amount, currency, total/per-traveler scope, and traveler
+count separately. TypeScript then performs the multiplication and converts the
+result to the form's total USD budget using the versioned fixed demo rates in
+`data/fx-rates.json`. The interface shows the calculation, such as `CNY 3,000 ×
+0.14 demo FX = USD 420 total`, so the result remains explainable and reproducible.
+
+The parser accepts common English and Chinese currency expressions, `k`/thousand
+amounts, supported airport codes such as NYC, JFK, LHR, and CDG, relative dates,
+and incomplete requests. It lists fields that are still needed and leaves them
+blank. FX rates are portfolio demo estimates, not live foreign-exchange quotes.
+
 Do not create any `NEXT_PUBLIC_OPENAI_*` variable.
 
 ## Source data and aggregation
