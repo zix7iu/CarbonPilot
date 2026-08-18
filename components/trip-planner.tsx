@@ -79,12 +79,18 @@ export function TripPlanner() {
       if (result.fallbackReason) {
         const labels: Record<string, string> = {
           authentication: "The API key was rejected",
-          rate_limit: "The OpenAI project has no available quota or is rate-limited",
+          rate_limit: "The AI provider has no available quota or is rate-limited",
           timeout: "The AI request timed out",
           api_error: "The AI service returned an error",
+          output_error: "The AI returned incomplete or invalid structured output",
           missing_api_key: "No server API key was found",
         };
-        parsed.note = `${labels[result.fallbackReason] ?? "AI was unavailable"}; local extraction was used.`;
+        const diagnostic = result.providerDiagnostic
+          ? [result.providerDiagnostic.status && `HTTP ${result.providerDiagnostic.status}`, result.providerDiagnostic.code, result.providerDiagnostic.type]
+              .filter(Boolean)
+              .join(" · ")
+          : "";
+        parsed.note = `${labels[result.fallbackReason] ?? "AI was unavailable"}${diagnostic ? ` (${diagnostic})` : ""}; local extraction was used.`;
       }
     } catch {
       // The local parser already ran, so the demo remains usable if the API is unavailable.
