@@ -1,6 +1,8 @@
 [
   {
     "id":"london-paris","origin":"London","destination":"Paris","originCountry":"United Kingdom","destinationCountry":"France","currency":"USD","distanceKm":343,"regionType":"regional","flightDurationMin":80,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example nonstop service","segments":[{"flightNumber":"AF1381","carrier":"Air France","departureAirport":"LHR","arrivalAirport":"CDG","departureTime":"06:15","arrivalTime":"08:40","aircraft":"Airbus A220-300"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://info.flightmapper.net/route/Air_France_AF_LHR_CDG"},
     "options":[
       {"mode":"train","basePrice":185,"durationMin":165,"earliestArrival":"09:18"},
       {"mode":"economy","basePrice":220,"durationMin":235,"earliestArrival":"09:05"},
@@ -9,6 +11,8 @@
   },
   {
     "id":"berlin-madrid","origin":"Berlin","destination":"Madrid","originCountry":"Germany","destinationCountry":"Spain","currency":"USD","distanceKm":1870,"regionType":"regional","flightDurationMin":185,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example nonstop service","segments":[{"flightNumber":"IB1806","carrier":"Iberia","departureAirport":"BER","arrivalAirport":"MAD","departureTime":"07:00","arrivalTime":"10:10","aircraft":"Airbus A320 family"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://www.flightsfrom.com/BER-MAD"},
     "options":[
       {"mode":"economy","basePrice":260,"durationMin":315,"earliestArrival":"10:40"},
       {"mode":"business","basePrice":690,"durationMin":305,"earliestArrival":"10:40"}
@@ -16,6 +20,8 @@
   },
   {
     "id":"new-york-boston","origin":"New York","destination":"Boston","originCountry":"United States","destinationCountry":"United States","currency":"USD","distanceKm":306,"regionType":"domestic","flightDurationMin":70,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example nonstop service","segments":[{"flightNumber":"AA4376","carrier":"American Airlines","departureAirport":"JFK","arrivalAirport":"BOS","departureTime":"08:10","arrivalTime":"09:34","aircraft":"Embraer 175"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://zbordirect.com/en/tools/schedule?arrival_city=BOS&departure_city=NYC"},
     "options":[
       {"mode":"train","basePrice":95,"durationMin":255,"earliestArrival":"09:35"},
       {"mode":"economy","basePrice":170,"durationMin":230,"earliestArrival":"09:15"},
@@ -24,6 +30,8 @@
   },
   {
     "id":"new-york-singapore","origin":"New York","destination":"Singapore","originCountry":"United States","destinationCountry":"Singapore","currency":"USD","distanceKm":15344,"regionType":"intercontinental","flightDurationMin":1120,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example nonstop service","segments":[{"flightNumber":"SQ23","carrier":"Singapore Airlines","departureAirport":"JFK","arrivalAirport":"SIN","departureTime":"22:15","arrivalTime":"05:30 +2","aircraft":"Airbus A350-900ULR"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://info.flightmapper.net/flight/Singapore_Airlines_SQ_23"},
     "options":[
       {"mode":"economy","basePrice":1380,"durationMin":1280,"earliestArrival":"08:45"},
       {"mode":"business","basePrice":5750,"durationMin":1240,"earliestArrival":"08:45"}
@@ -31,6 +39,8 @@
   },
   {
     "id":"tokyo-osaka","origin":"Tokyo","destination":"Osaka","originCountry":"Japan","destinationCountry":"Japan","currency":"USD","distanceKm":404,"regionType":"domestic","flightDurationMin":70,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example nonstop service","segments":[{"flightNumber":"NH15","carrier":"ANA","departureAirport":"HND","arrivalAirport":"ITM","departureTime":"08:15","arrivalTime":"09:20","aircraft":"Boeing 787-8"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://www.flightstats.com/v2/flight-tracker/route/HND/ITM"},
     "options":[
       {"mode":"train","basePrice":96,"durationMin":175,"earliestArrival":"09:10"},
       {"mode":"economy","basePrice":145,"durationMin":240,"earliestArrival":"09:25"},
@@ -39,6 +49,8 @@
   },
   {
     "id":"sydney-frankfurt","origin":"Sydney","destination":"Frankfurt","originCountry":"Australia","destinationCountry":"Germany","currency":"USD","distanceKm":16486,"regionType":"intercontinental","flightDurationMin":1260,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example one-stop service via Singapore","segments":[{"flightNumber":"SQ222","carrier":"Singapore Airlines","departureAirport":"SYD","arrivalAirport":"SIN","departureTime":"16:10","arrivalTime":"21:20","aircraft":"Airbus A380"},{"flightNumber":"SQ326","carrier":"Singapore Airlines","departureAirport":"SIN","arrivalAirport":"FRA","departureTime":"12:35 +1","arrivalTime":"19:40 +1","aircraft":"Airbus A380"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://www.singaporeair.com/au/en/plan-travel/destinations/flights-from-sydney-to-frankfurt/"},
     "options":[
       {"mode":"economy","basePrice":1610,"durationMin":1420,"earliestArrival":"09:30"},
       {"mode":"business","basePrice":6420,"durationMin":1380,"earliestArrival":"09:30"}
@@ -46,6 +58,8 @@
   },
   {
     "id":"amsterdam-brussels","origin":"Amsterdam","destination":"Brussels","originCountry":"Netherlands","destinationCountry":"Belgium","currency":"USD","distanceKm":210,"regionType":"regional","flightDurationMin":55,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example nonstop service","segments":[{"flightNumber":"KL1703","carrier":"KLM","departureAirport":"AMS","arrivalAirport":"BRU","departureTime":"08:55","arrivalTime":"09:40","aircraft":"Embraer 175"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://www.directflights.com/AMS-BRU"},
     "options":[
       {"mode":"train","basePrice":64,"durationMin":125,"earliestArrival":"08:55"},
       {"mode":"economy","basePrice":180,"durationMin":220,"earliestArrival":"09:20"},
@@ -54,6 +68,8 @@
   },
   {
     "id":"san-francisco-los-angeles","origin":"San Francisco","destination":"Los Angeles","originCountry":"United States","destinationCountry":"United States","currency":"USD","distanceKm":559,"regionType":"domestic","flightDurationMin":85,
+    "estimateType":"curated",
+    "exampleFlight":{"label":"Example nonstop service","segments":[{"flightNumber":"UA1896","carrier":"United Airlines","departureAirport":"SFO","arrivalAirport":"LAX","departureTime":"08:50","arrivalTime":"10:34","aircraft":"Boeing 737-800"}],"bookingUrl":"https://www.trip.com/flights/","referenceUrl":"https://zbordirect.com/en/tools/schedule?arrival_city=LAX&departure_city=SFO"},
     "options":[
       {"mode":"economy","basePrice":155,"durationMin":240,"earliestArrival":"09:10"},
       {"mode":"business","basePrice":390,"durationMin":230,"earliestArrival":"09:10"}

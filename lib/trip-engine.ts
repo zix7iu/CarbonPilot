@@ -1,7 +1,9 @@
 import employeesData from "@/data/employees.json";
 import fxRatesData from "@/data/fx-rates.json";
 import routesData from "@/data/routes.json";
+import citiesData from "@/data/cities.json";
 import type {
+  City,
   DemoRoute,
   Employee,
   PolicyCheck,
@@ -13,6 +15,7 @@ import type {
 
 export const EMPLOYEES = employeesData as Employee[];
 export const ROUTES = routesData as DemoRoute[];
+export const CITIES = citiesData as City[];
 
 export type SupportedCurrency = keyof typeof fxRatesData.ratesToUsd;
 export type BudgetScope = "total" | "per_traveler";
@@ -43,12 +46,92 @@ const STATUS_RANK: Record<PolicyStatus, number> = {
   Exception: 2,
 };
 
-export function findRoute(origin: string, destination: string) {
+export function findCuratedRoute(origin: string, destination: string) {
   return ROUTES.find(
     (route) =>
       route.origin.toLowerCase() === origin.toLowerCase() &&
       route.destination.toLowerCase() === destination.toLowerCase(),
   );
+}
+
+function toRadians(value: number) {
+  return value * (Math.PI / 180);
+}
+
+function greatCircleDistanceKm(origin: City, destination: City) {
+  const earthRadiusKm = 6_371;
+  const latitudeDelta = toRadians(destination.latitude - origin.latitude);
+  const longitudeDelta = toRadians(destination.longitude - origin.longitude);
+  const startLatitude = toRadians(origin.latitude);
+  const endLatitude = toRadians(destination.latitude);
+  const haversine =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(startLatitude) * Math.cos(endLatitude) * Math.sin(longitudeDelta / 2) ** 2;
+  return Math.round(earthRadiusKm * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine)));
+}
+
+function roundToFive(value: number) {
+  return Math.round(value / 5) * 5;
+}
+
+const MODELED_RAIL_CORRIDORS = new Set([
+  "london|paris", "paris|london", "new york|boston", "boston|new york",
+  "tokyo|osaka", "osaka|tokyo", "amsterdam|brussels", "brussels|amsterdam",
+]);
+
+function createModeledRoute(originName: string, destinationName: string): DemoRoute | undefined {
+  const origin = CITIES.find((city) => city.name.toLowerCase() === originName.toLowerCase());
+  const destination = CITIES.find((city) => city.name.toLowerCase() === destinationName.toLowerCase());
+  if (!origin || !destination || origin.id === destination.id) return undefined;
+
+  const distanceKm = greatCircleDistanceKm(origin, destination);
+  const regionType = origin.countryCode === destination.countryCode
+    ? "domestic"
+    : origin.region === destination.region
+      ? "regional"
+      : "intercontinental";
+  const flightDurationMin = Math.max(60, Math.round((distanceKm / 800) * 60 + 30));
+  const airportTimeMin = regionType === "domestic" ? 150 : regionType === "regional" ? 180 : 240;
+  const economyPrice = roundToFive(
+    regionType === "domestic"
+      ? 80 + distanceKm * 0.18
+      : regionType === "regional"
+        ? 110 + distanceKm * 0.12
+        : 450 + distanceKm * 0.075,
+  );
+  const options: DemoRoute["options"] = [
+    { mode: "economy", basePrice: economyPrice, durationMin: flightDurationMin + airportTimeMin },
+    {
+      mode: "business",
+      basePrice: roundToFive(economyPrice * (regionType === "intercontinental" ? 3.6 : 2.8)),
+      durationMin: flightDurationMin + airportTimeMin - 15,
+    },
+  ];
+  if (MODELED_RAIL_CORRIDORS.has(`${origin.name.toLowerCase()}|${destination.name.toLowerCase()}`)) {
+    options.unshift({
+      mode: "train",
+      basePrice: roundToFive(45 + distanceKm * 0.28),
+      durationMin: Math.max(90, Math.round((distanceKm / 150) * 60 + 45)),
+    });
+  }
+
+  return {
+    id: `modeled-${origin.id}-${destination.id}`,
+    origin: origin.name,
+    destination: destination.name,
+    originCountry: origin.country,
+    destinationCountry: destination.country,
+    currency: "USD",
+    distanceKm,
+    regionType,
+    flightDurationMin,
+    estimateType: "modeled",
+    options,
+  };
+}
+
+export function findRoute(origin: string, destination: string) {
+  return findCuratedRoute(origin, destination) ?? createModeledRoute(origin, destination);
 }
 
 export function calculateEmissionKg(
@@ -128,7 +211,7 @@ export function evaluatePolicies(
     (option) =>
       option.mode === "train" &&
       option.durationMin <= 270 &&
-      option.earliestArrival <= intent.arriveBy,
+      (!option.earliestArrival || option.earliestArrival <= intent.arriveBy),
   );
   if ((mode === "economy" || mode === "business") && feasibleRail) {
     checks.push({
@@ -148,6 +231,15 @@ export function evaluatePolicies(
         mode === "virtual"
           ? "Virtual meeting satisfies the internal travel preference."
           : "Internal and Enablement travel should consider a virtual meeting first.",
+    });
+  }
+
+  if (route.estimateType === "modeled" && mode !== "virtual") {
+    checks.push({
+      ruleId: "schedule-verification",
+      label: "Schedule verification",
+      status: "Review",
+      detail: "This modeled route has no live schedule connection; verify availability and timings before booking.",
     });
   }
 
@@ -188,11 +280,11 @@ export function generateOptions(
 
   let feasible = estimates.filter(
     (estimate) =>
-      estimate.earliestArrival <= intent.arriveBy &&
+      (!estimate.earliestArrival || estimate.earliestArrival <= intent.arriveBy) &&
       (intent.budget <= 0 || estimate.basePrice * intent.travelers <= intent.budget * 1.2),
   );
   if (feasible.length < 2) {
-    feasible = estimates.filter((estimate) => estimate.earliestArrival <= intent.arriveBy);
+    feasible = estimates.filter((estimate) => !estimate.earliestArrival || estimate.earliestArrival <= intent.arriveBy);
   }
 
   const rough = feasible.map((estimate) => {
@@ -211,7 +303,11 @@ export function generateOptions(
       score: 0,
       reason: "",
       tradeoff: "",
-      source: "Demo estimate" as const,
+      source: route.estimateType === "modeled" ? "Modeled demo estimate" as const : "Curated demo estimate" as const,
+      flightService:
+        (estimate.mode === "economy" || estimate.mode === "business") && route.estimateType !== "modeled"
+          ? route.exampleFlight
+          : undefined,
     };
   });
 
@@ -280,7 +376,7 @@ function editDistance(left: string, right: string) {
   return rows[left.length][right.length];
 }
 
-export function canonicalizeSupportedCity(value: string | null, role?: "origin" | "destination") {
+export function canonicalizeSupportedCity(value: string | null) {
   if (!value) return null;
   const aliasKey = value.toLowerCase().replace(/[^a-z]/g, "");
   const aliases: Record<string, string> = {
@@ -295,20 +391,15 @@ export function canonicalizeSupportedCity(value: string | null, role?: "origin" 
     kix: "Osaka", itm: "Osaka", osaka: "Osaka",
     syd: "Sydney", sydney: "Sydney",
     fra: "Frankfurt", frankfurt: "Frankfurt",
+    pek: "Beijing", pkx: "Beijing", beijing: "Beijing",
     ams: "Amsterdam", amsterdam: "Amsterdam",
     bru: "Brussels", brussels: "Brussels",
     sfo: "San Francisco", sanfrancisco: "San Francisco",
     lax: "Los Angeles", losangeles: "Los Angeles",
   };
   const alias = aliases[aliasKey];
-  if (alias && ROUTES.some((route) => (role === "origin" ? route.origin : role === "destination" ? route.destination : `${route.origin}|${route.destination}`).includes(alias))) {
-    return alias;
-  }
-  const cities = [
-    ...new Set(
-      ROUTES.map((route) => (role === "origin" ? route.origin : role === "destination" ? route.destination : [route.origin, route.destination])).flat(),
-    ),
-  ];
+  if (alias && CITIES.some((city) => city.name === alias)) return alias;
+  const cities = CITIES.map((city) => city.name);
   const normalized = value.toLowerCase().replace(/[^a-z\s]/g, "").replace(/\s+/g, " ").trim();
   const ranked = cities
     .map((city) => ({ city, distance: editDistance(normalized, city.toLowerCase()) }))
@@ -446,8 +537,12 @@ export function deterministicParseIntent(input: string, now = new Date()) {
   const routePhrase = input.match(/\bfrom\s+([a-z .'-]+?)\s+to\s+([a-z .'-]+?)(?=\s+(?:on|for|by|before|with|next|tomorrow)\b|[,.;]|$)/i);
   const originPhrase = routePhrase?.[1] ?? input.match(/\bfrom\s+([a-z .'-]+?)(?=\s+(?:to|on|for|by|before|with|next|tomorrow)\b|[,.;]|$)/i)?.[1] ?? null;
   const destinationPhrase = routePhrase?.[2] ?? input.match(/\bto\s+([a-z .'-]+?)(?=\s+(?:on|for|by|before|with|next|tomorrow)\b|[,.;]|$)/i)?.[1] ?? null;
-  const origin = exactRoute?.origin ?? canonicalizeSupportedCity(originPhrase, "origin");
-  const destination = exactRoute?.destination ?? canonicalizeSupportedCity(destinationPhrase, "destination");
+  const mentionedCities = CITIES
+    .map((city) => ({ city: city.name, index: normalized.indexOf(city.name.toLowerCase()) }))
+    .filter((match) => match.index >= 0)
+    .sort((left, right) => left.index - right.index);
+  const origin = exactRoute?.origin ?? canonicalizeSupportedCity(originPhrase) ?? mentionedCities[0]?.city ?? null;
+  const destination = exactRoute?.destination ?? canonicalizeSupportedCity(destinationPhrase) ?? mentionedCities.find((match) => match.city !== origin)?.city ?? null;
   const route = origin && destination ? findRoute(origin, destination) : undefined;
   const time = input.match(/(?:by|before)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
   const travelers = input.match(/(\d+)\s*(?:travellers?|travelers?|people|persons?|employees|人)/i);

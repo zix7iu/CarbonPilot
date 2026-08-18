@@ -38,10 +38,18 @@ export const approvalSummarySchema = z.object({
   summary: z.string().max(520),
 });
 
+export const recommendationExplanationSchema = z.object({
+  explanation: z.string().max(520),
+});
+
 export const copilotRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("parseIntent"), input: z.string().min(1).max(800) }),
   z.object({
     action: z.literal("approvalSummary"),
+    input: z.string().min(1).max(800),
+  }),
+  z.object({
+    action: z.literal("recommendationExplanation"),
     input: z.string().min(1).max(800),
   }),
 ]);

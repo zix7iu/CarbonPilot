@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPLOYEES, calculateBudget, calculateEmissionKg, deterministicParseIntent, findRoute, generateOptions, normalizeBudgetToUsd } from "@/lib/trip-engine";
+import { CITIES, EMPLOYEES, calculateBudget, calculateEmissionKg, deterministicParseIntent, findCuratedRoute, findRoute, generateOptions, normalizeBudgetToUsd } from "@/lib/trip-engine";
 
 describe("trip engine", () => {
   it("calculates emissions deterministically from route distance and mode factor", () => {
@@ -136,5 +136,61 @@ describe("trip engine", () => {
     );
     expect(options).toHaveLength(expected);
     expect(options.every((option) => option.policyChecks.length > 0)).toBe(true);
+  });
+
+  it("creates deterministic modeled options for a non-curated supported city pair", () => {
+    const first = findRoute("Beijing", "New York");
+    const second = findRoute("Beijing", "New York");
+    expect(first).toEqual(second);
+    expect(first?.estimateType).toBe("modeled");
+    expect(findCuratedRoute("Beijing", "New York")).toBeUndefined();
+
+    const options = generateOptions(
+      { origin: "Beijing", destination: "New York", purpose: "Customer meeting", budget: 5000, travelers: 1, arriveBy: "12:00", departureDate: "2026-10-20" },
+      EMPLOYEES[0],
+      new Date("2026-08-17T00:00:00Z"),
+    );
+    expect(options).toHaveLength(2);
+    expect(options.every((option) => option.source === "Modeled demo estimate")).toBe(true);
+    expect(options.every((option) => option.policyChecks.some((check) => check.ruleId === "schedule-verification"))).toBe(true);
+  });
+
+  it("supports options between every pair in the controlled city network", () => {
+    for (const origin of CITIES) {
+      for (const destination of CITIES) {
+        if (origin.id === destination.id) continue;
+        const options = generateOptions(
+          { origin: origin.name, destination: destination.name, purpose: "Conference", budget: 0, travelers: 1, arriveBy: "23:59", departureDate: "2026-10-20" },
+          EMPLOYEES[0],
+          new Date("2026-08-17T00:00:00Z"),
+        );
+        expect(options.length).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it("attaches illustrative flight details only to curated routes", () => {
+    const curated = generateOptions(
+      { origin: "London", destination: "Paris", purpose: "Conference", budget: 1000, travelers: 1, arriveBy: "10:00", departureDate: "2026-10-20" },
+      EMPLOYEES[0],
+      new Date("2026-08-17T00:00:00Z"),
+    );
+    expect(curated.find((option) => option.mode === "economy")?.flightService?.segments[0].flightNumber).toBe("AF1381");
+
+    const modeled = generateOptions(
+      { origin: "London", destination: "Berlin", purpose: "Conference", budget: 1000, travelers: 1, arriveBy: "23:59", departureDate: "2026-10-20" },
+      EMPLOYEES[0],
+      new Date("2026-08-17T00:00:00Z"),
+    );
+    expect(modeled.every((option) => option.flightService === undefined)).toBe(true);
+  });
+
+  it("extracts a non-curated supported city pair without an API key", () => {
+    expect(deterministicParseIntent("Beijing to New York next Friday for a conference", new Date(2026, 7, 18, 12))).toMatchObject({
+      origin: "Beijing",
+      destination: "New York",
+      departureDate: "2026-08-21",
+      purpose: "Conference",
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
-import { approvalSummarySchema, copilotRequestSchema, parsedIntentSchema } from "@/lib/schemas";
+import { approvalSummarySchema, copilotRequestSchema, parsedIntentSchema, recommendationExplanationSchema } from "@/lib/schemas";
 import { canonicalizeSupportedCity, deterministicParseIntent, normalizeBudgetToUsd } from "@/lib/trip-engine";
 
 export const runtime = "nodejs";
@@ -64,6 +64,20 @@ const approvalSummaryResponseFormat = {
   },
 };
 
+const recommendationExplanationResponseFormat = {
+  type: "json_schema" as const,
+  json_schema: {
+    name: "recommendation_explanation",
+    strict: true,
+    schema: {
+      type: "object",
+      properties: { explanation: { type: "string" } },
+      required: ["explanation"],
+      additionalProperties: false,
+    },
+  },
+};
+
 class ProviderOutputError extends Error {
   constructor(public readonly outputCode: "empty_output" | "invalid_json" | "schema_mismatch") {
     super(outputCode);
@@ -95,6 +109,17 @@ function approvalFallback(input: string) {
   }
 }
 
+function recommendationFallback(input: string) {
+  try {
+    const facts = JSON.parse(input) as Record<string, unknown>;
+    return {
+      explanation: `${facts.label} is ranked first because ${facts.reason} It costs $${Number(facts.costUsd).toLocaleString()}, takes ${facts.durationMin} minutes door to door, produces ${facts.emissionKg} kg CO₂e, and is marked ${facts.policyStatus}. Main trade-off: ${facts.tradeoff}`,
+    };
+  } catch {
+    return { explanation: "This option ranks highest using the calculated cost, time, emissions and policy results shown on the card. Review the displayed trade-off before submitting." };
+  }
+}
+
 function containsOnlyInputNumbers(output: string, input: string) {
   const normalize = (value: string) => value.replaceAll(",", "");
   const inputNumbers = new Set((normalize(input).match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number));
@@ -113,8 +138,8 @@ function mergeParsedIntent(
     travelers,
   });
   const merged = {
-    origin: canonicalizeSupportedCity(ai.origin, "origin") ?? fallback.origin,
-    destination: canonicalizeSupportedCity(ai.destination, "destination") ?? fallback.destination,
+    origin: canonicalizeSupportedCity(ai.origin) ?? fallback.origin,
+    destination: canonicalizeSupportedCity(ai.destination) ?? fallback.destination,
     departureDate: ai.departureDate ?? fallback.departureDate,
     arriveBy: ai.arriveBy ?? fallback.arriveBy,
     purpose: ai.purpose ?? fallback.purpose,
@@ -181,6 +206,19 @@ function parseApprovalContent(content: string | null) {
   return result.data;
 }
 
+function parseRecommendationContent(content: string | null) {
+  if (!content) throw new ProviderOutputError("empty_output");
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    throw new ProviderOutputError("invalid_json");
+  }
+  const result = recommendationExplanationSchema.safeParse(value);
+  if (!result.success) throw new ProviderOutputError("schema_mismatch");
+  return result.data;
+}
+
 export async function POST(request: NextRequest) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   if (isRateLimited(ip)) return NextResponse.json({ error: "Too many requests. Try again in one minute." }, { status: 429 });
@@ -194,7 +232,11 @@ export async function POST(request: NextRequest) {
   const parsed = copilotRequestSchema.safeParse(payload);
   if (!parsed.success) return NextResponse.json({ error: "Invalid request. Input is limited to 800 characters." }, { status: 400 });
 
-  const fallback = parsed.data.action === "parseIntent" ? deterministicParseIntent(parsed.data.input) : approvalFallback(parsed.data.input);
+  const fallback = parsed.data.action === "parseIntent"
+    ? deterministicParseIntent(parsed.data.input)
+    : parsed.data.action === "recommendationExplanation"
+      ? recommendationFallback(parsed.data.input)
+      : approvalFallback(parsed.data.input);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return NextResponse.json({ data: fallback, mode: "fallback", fallbackReason: "missing_api_key" });
 
@@ -216,7 +258,7 @@ export async function POST(request: NextRequest) {
           {
             role: "system",
             content:
-              `Extract every explicitly stated or clearly implied business travel field from English or Chinese, even when the request is incomplete. Today is ${today}. Resolve relative dates such as tomorrow, next Friday, 明天, or 下周五 and return departureDate as YYYY-MM-DD. Normalize airport codes, aliases, and obvious spelling mistakes to these supported cities only: London/LHR, Paris/CDG, Berlin/BER, Madrid/MAD, New York/NYC/JFK/EWR, Boston/BOS, Singapore/SIN, Tokyo/HND/NRT, Osaka/KIX/ITM, Sydney/SYD, Frankfurt/FRA, Amsterdam/AMS, Brussels/BRU, San Francisco/SFO, Los Angeles/LAX. Valid city pairs are London-Paris, Berlin-Madrid, New York-Boston, New York-Singapore, Tokyo-Osaka, Sydney-Frankfurt, Amsterdam-Brussels, San Francisco-Los Angeles. A city may still be returned when its counterpart is missing.
+              `Extract every explicitly stated or clearly implied business travel field from English or Chinese, even when the request is incomplete. Today is ${today}. Resolve relative dates such as tomorrow, next Friday, 明天, or 下周五 and return departureDate as YYYY-MM-DD. Normalize airport codes, aliases, and obvious spelling mistakes to these supported cities only: London/LHR, Paris/CDG, Berlin/BER, Madrid/MAD, New York/NYC/JFK/EWR, Boston/BOS, Singapore/SIN, Tokyo/HND/NRT, Osaka/KIX/ITM, Sydney/SYD, Frankfurt/FRA, Amsterdam/AMS, Brussels/BRU, San Francisco/SFO, Los Angeles/LAX, Beijing/PEK/PKX. Any two different supported cities form a valid demo route. A city may still be returned when its counterpart is missing.
 
 For money, extract the stated numeric amount without doing currency conversion or multiplication. Normalize RMB, yuan, 人民币, and 元 to CNY; dollars or $ to USD. Set budgetScope to per_traveler only when the user says per person, each, 每人, 人均, or clearly gives a one-person price followed by a larger total traveler count. Otherwise use total. Example: "$300 dollars for 1, total 2 people" means budgetAmount 300, USD, per_traveler, travelers 2. "Budget $300 for 2 people" means USD 300 total. "3000 RMB" means CNY 3000 total. Code will perform all arithmetic and FX conversion.
 
@@ -228,6 +270,26 @@ Return null for each individual field that is missing, ambiguous, or unsupported
       });
       const parsedIntent = parseIntentContent(completion.choices[0]?.message.content ?? null);
       return NextResponse.json({ data: mergeParsedIntent(parsedIntent, fallback as ReturnType<typeof deterministicParseIntent>), mode: "openai" });
+    }
+
+    if (parsed.data.action === "recommendationExplanation") {
+      const completion = await client.chat.completions.create({
+        model,
+        temperature: 0,
+        ...tokenSettings,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Explain in two or three concise, natural sentences why the recommended business-travel option ranks first and what its main trade-off is. Use only facts and exact figures in the provided JSON. Do not calculate, infer, add, round, or change any price, duration, emission, schedule, ranking, or policy fact. Do not claim that illustrative flight details are live or available.",
+          },
+          { role: "user", content: parsed.data.input },
+        ],
+        response_format: recommendationExplanationResponseFormat,
+      });
+      const explanation = parseRecommendationContent(completion.choices[0]?.message.content ?? null);
+      if (!containsOnlyInputNumbers(explanation.explanation, parsed.data.input)) throw new Error("Unverified numeric output");
+      return NextResponse.json({ data: explanation, mode: "openai" });
     }
 
     const completion = await client.chat.completions.create({

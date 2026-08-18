@@ -6,11 +6,11 @@ CarbonPilot AI is a portfolio-ready enterprise travel decarbonization WebApp. It
 
 ## MVP
 
-- **Plan a Trip** — structured trip intent, optional natural-language extraction, 2–3 ranked options, carbon budget context, selection, and submission.
+- **Plan a Trip** — structured trip intent, optional natural-language extraction, 2–3 ranked options, an on-demand AI recommendation explanation, carbon budget context, selection, and submission.
 - **Approval** — submitted facts, selected versus lowest-carbon feasible option, differences, policy evidence, an AI/fallback summary, and Approve / Request changes actions.
 - **Insights** — workbook-derived aggregate metrics, mode mix, business-unit ranking, route hotspots, and a non-additive two-policy scenario simulator.
 
-The demo includes eight supported routes and four one-click interview scenarios. Request state is persisted in `localStorage`; no database or authentication is required.
+The demo includes a controlled network of 16 cities and four one-click interview scenarios. Eight curated directional routes include illustrative flight-service references; all other city pairs use deterministic modeled estimates. Request state is persisted in `localStorage`; no database or authentication is required.
 
 ## Tech stack
 
@@ -69,10 +69,12 @@ The Route Handler at `app/api/copilot/route.ts`:
 - defaults to `gpt-4o-mini` and supports an `OPENAI_MODEL` override;
 - uses Chat Completions, Zod, and Structured Outputs to match the school playground configuration;
 - limits input to 800 characters and output to a small token budget;
-- uses a seven-second SDK timeout and disables automatic retries;
+- uses a 15-second SDK timeout and disables automatic retries;
 - applies a best-effort in-memory request limit;
 - falls back for missing keys, timeouts, API errors, invalid schemas, or unverified numeric output;
 - never asks the model to calculate emissions, prices, duration, budgets, policies, option feasibility, rankings, or scenario outcomes.
+
+The same endpoint can generate a two- or three-sentence explanation for the top-ranked option. It receives only the already-calculated card facts, uses Structured Outputs, rejects new numeric claims, and falls back to a deterministic explanation when the provider is unavailable. The UI labels the result as either `AI-generated explanation` or `Rule-based explanation`.
 
 ### Natural-language normalization
 
@@ -120,7 +122,9 @@ The functions in `lib/trip-engine.ts` and `lib/scenario-engine.ts` own all decis
 - `generateOptions` — arrival/budget filtering, policy precedence, transparent scoring, and ranking;
 - `calculateScenario` — sequential, overlap-safe policy simulation.
 
-All route prices, durations, distances, and available modes are stable demo estimates in `data/routes.json`. No live ticket, timetable, or booking API is used.
+The eight curated route estimates live in `data/routes.json`. Other combinations of the 16 cities in `data/cities.json` are produced from a deterministic great-circle distance and versioned formulas in `lib/trip-engine.ts`; they are always marked `Modeled demo estimate` and receive a `Schedule verification` policy review. No live ticket, timetable, or booking API is used.
+
+Curated flight cards show an illustrative flight number, airport times, aircraft and an external Trip.com search link. These references are not tied to the selected travel date and are explicitly labeled for schedule, aircraft, fare and availability verification. Modeled routes never invent a flight number or timetable.
 
 ## Deploy to Vercel
 

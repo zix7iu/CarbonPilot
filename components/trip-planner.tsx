@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, LoaderCircle, Sparkles, WandSparkles } from "lucide-react";
 import { CarbonBudgetBar } from "@/components/carbon-budget-bar";
 import { OptionCard } from "@/components/option-card";
-import { deterministicParseIntent, EMPLOYEES, findRoute, generateOptions, ROUTES } from "@/lib/trip-engine";
+import { CITIES, deterministicParseIntent, EMPLOYEES, generateOptions } from "@/lib/trip-engine";
 import { saveRequest } from "@/lib/storage";
 import type { TravelOption, TripIntent, TripPurpose } from "@/lib/types";
 
@@ -47,10 +47,12 @@ export function TripPlanner() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [parsing, setParsing] = useState(false);
   const [message, setMessage] = useState("");
+  const [explainingId, setExplainingId] = useState("");
+  const [explanations, setExplanations] = useState<Record<string, { text: string; mode: "openai" | "fallback" }>>({});
 
   const selected = options.find((option) => option.id === selectedId);
   const destinations = useMemo(
-    () => (intent.origin ? ROUTES.filter((route) => route.origin === intent.origin) : ROUTES),
+    () => CITIES.filter((city) => city.name !== intent.origin),
     [intent.origin],
   );
 
@@ -62,6 +64,7 @@ export function TripPlanner() {
     setNaturalInput(`${scenario.origin} to ${scenario.destination} on ${departureDate} for a ${scenario.purpose.toLowerCase()}, arrive before ${scenario.arriveBy}, budget $${scenario.budget} for ${scenario.travelers} traveler${scenario.travelers > 1 ? "s" : ""}.`);
     setOptions([]);
     setSelectedId("");
+    setExplanations({});
     setMessage("");
   };
 
@@ -95,9 +98,8 @@ export function TripPlanner() {
     } catch {
       // The local parser already ran, so the demo remains usable if the API is unavailable.
     }
-    const origin = parsed.origin && ROUTES.some((route) => route.origin === parsed.origin) ? parsed.origin : "";
-    const destination = parsed.destination && ROUTES.some((route) => route.destination === parsed.destination) ? parsed.destination : "";
-    const supportedRoute = origin && destination ? findRoute(origin, destination) : undefined;
+    const origin = parsed.origin && CITIES.some((city) => city.name === parsed.origin) ? parsed.origin : "";
+    const destination = parsed.destination && CITIES.some((city) => city.name === parsed.destination) ? parsed.destination : "";
     const filled = [
       origin && "From",
       destination && "To",
@@ -110,7 +112,7 @@ export function TripPlanner() {
     setIntent((current) => ({
       ...current,
       origin,
-      destination: supportedRoute?.destination ?? destination,
+      destination: origin === destination ? "" : destination,
       departureDate: parsed.departureDate ?? "",
       arriveBy: parsed.arriveBy ?? "",
       purpose: (parsed.purpose as TripPurpose | null) ?? "",
@@ -119,6 +121,7 @@ export function TripPlanner() {
     }));
     setOptions([]);
     setSelectedId("");
+    setExplanations({});
     setMessage(
       filled.length
         ? `${parseMode === "openai" ? "AI" : "Local fallback"} filled ${filled.join(", ")}${parsed.note ? ` — ${parsed.note}` : ""} Review before analyzing.`
@@ -141,12 +144,56 @@ export function TripPlanner() {
       setMessage(`Complete ${missing.join(", ")} before analyzing the trip.`);
       return;
     }
+    if (intent.origin === intent.destination) {
+      setMessage("From and To must be different supported cities.");
+      return;
+    }
     const completeIntent = intent as TripIntent;
     const generated = generateOptions(completeIntent, employee);
     setOptions(generated);
     setSelectedId(generated[0]?.id ?? "");
+    setExplanations({});
     setMessage(generated.length ? "" : "No feasible option matches this demo route, arrival time and budget. Try a preset scenario.");
     requestAnimationFrame(() => document.getElementById("trip-options")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+  const explainRecommendation = async (option: TravelOption) => {
+    setExplainingId(option.id);
+    const input = JSON.stringify({
+      route: `${intent.origin} to ${intent.destination}`,
+      label: option.label,
+      costUsd: option.cost,
+      durationMin: option.durationMin,
+      emissionKg: option.emissionKg,
+      policyStatus: option.policyStatus,
+      reason: option.reason,
+      tradeoff: option.tradeoff,
+      alternatives: options.filter((item) => item.id !== option.id).map((item) => ({
+        label: item.label,
+        costUsd: item.cost,
+        durationMin: item.durationMin,
+        emissionKg: item.emissionKg,
+        policyStatus: item.policyStatus,
+      })),
+    });
+    const fallbackText = `${option.label} ranks first because ${option.reason} It costs $${option.cost.toLocaleString()}, takes ${option.durationMin} minutes door to door, produces ${option.emissionKg} kg CO₂e, and is marked ${option.policyStatus}. Main trade-off: ${option.tradeoff}`;
+    try {
+      const response = await fetch("/api/copilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "recommendationExplanation", input }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Unable to explain recommendation");
+      setExplanations((current) => ({
+        ...current,
+        [option.id]: { text: result.data?.explanation ?? fallbackText, mode: result.mode === "openai" ? "openai" : "fallback" },
+      }));
+    } catch {
+      setExplanations((current) => ({ ...current, [option.id]: { text: fallbackText, mode: "fallback" } }));
+    } finally {
+      setExplainingId("");
+    }
   };
 
   const submit = () => {
@@ -190,8 +237,8 @@ export function TripPlanner() {
           {message && <p className="mt-3 rounded-lg bg-[#edf3f7] px-3 py-2 text-xs leading-5 text-[#496578]" role="status">{message}</p>}
 
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <label className="text-xs font-bold text-[#415d70]">From<select className="field mt-1.5" value={intent.origin} onChange={(event) => { const origin = event.target.value; setIntent((current) => ({ ...current, origin, destination: "" })); }}><option value="" disabled>Select origin</option>{[...new Set(ROUTES.map((route) => route.origin))].map((city) => <option key={city}>{city}</option>)}</select></label>
-            <label className="text-xs font-bold text-[#415d70]">To<select className="field mt-1.5" value={intent.destination} onChange={(event) => update("destination", event.target.value)}><option value="" disabled>Select destination</option>{destinations.map((route) => <option key={route.id}>{route.destination}</option>)}</select></label>
+            <label className="text-xs font-bold text-[#415d70]">From<select className="field mt-1.5" value={intent.origin} onChange={(event) => { const origin = event.target.value; setIntent((current) => ({ ...current, origin, destination: current.destination === origin ? "" : current.destination })); }}><option value="" disabled>Select origin</option>{CITIES.map((city) => <option key={city.id}>{city.name}</option>)}</select></label>
+            <label className="text-xs font-bold text-[#415d70]">To<select className="field mt-1.5" value={intent.destination} onChange={(event) => update("destination", event.target.value)}><option value="" disabled>Select destination</option>{destinations.map((city) => <option key={city.id}>{city.name}</option>)}</select></label>
             <label className="col-span-2 text-xs font-bold text-[#415d70] sm:col-span-1">Departure date<input className="field mt-1.5" type="date" min={new Date().toISOString().slice(0, 10)} value={intent.departureDate} onChange={(event) => update("departureDate", event.target.value)} /></label>
             <label className="col-span-2 text-xs font-bold text-[#415d70] sm:col-span-1">Arrive by<input className="field mt-1.5" type="time" value={intent.arriveBy} onChange={(event) => update("arriveBy", event.target.value)} /></label>
             <label className="col-span-2 text-xs font-bold text-[#415d70]">Business purpose<select className="field mt-1.5" value={intent.purpose} onChange={(event) => update("purpose", event.target.value as TripPurpose)}><option value="" disabled>Select purpose</option>{["Customer meeting", "Conference", "Partner visit", "Internal", "Enablement"].map((purpose) => <option key={purpose}>{purpose}</option>)}</select></label>
@@ -208,7 +255,7 @@ export function TripPlanner() {
             <div className="surface mt-5 grid min-h-[450px] place-items-center rounded-2xl p-8 text-center"><div className="max-w-sm"><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#eaf5f0] text-[#157353]"><WandSparkles size={24} /></span><h3 className="mt-4 text-lg font-bold">Your decision set will appear here</h3><p className="mt-2 text-sm leading-6 text-[#697c8b]">Complete the trip intent and analyze it to compare 2–3 executable choices.</p></div></div>
           ) : (
             <>
-              <div className="mt-5 grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{options.map((option, index) => <OptionCard key={option.id} option={option} recommended={index === 0} selected={option.id === selectedId} onSelect={() => setSelectedId(option.id)} />)}</div>
+              <div className="mt-5 grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{options.map((option, index) => <OptionCard key={option.id} option={option} recommended={index === 0} selected={option.id === selectedId} onSelect={() => setSelectedId(option.id)} onExplain={index === 0 ? () => explainRecommendation(option) : undefined} explaining={explainingId === option.id} explanation={explanations[option.id]} />)}</div>
               <div className="surface mt-5 flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"><div><p className="text-sm font-bold text-[#15334b]">Ready to send this decision to a manager?</p><p className="mt-1 text-xs text-[#718291]">The selected option, alternatives and policy evidence will be saved on this device.</p></div><button type="button" onClick={submit} disabled={!selected} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#102f46] px-5 py-3 text-sm font-bold text-white hover:bg-[#0b2436] disabled:opacity-50">Submit request <ArrowRight size={16} /></button></div>
             </>
           )}
