@@ -1,0 +1,8 @@
+[
+  {"id":"emp-maya","name":"Maya Chen","businessUnit":"Product Management","role":"Senior Product Manager","annualBudgetKg":3200,"usedKg":1120,"committedKg":360},
+  {"id":"emp-noah","name":"Noah Williams","businessUnit":"Sales","role":"Account Director","annualBudgetKg":5200,"usedKg":3610,"committedKg":720},
+  {"id":"emp-amelie","name":"Amelie Laurent","businessUnit":"Marketing","role":"Field Marketing Lead","annualBudgetKg":3800,"usedKg":2010,"committedKg":410},
+  {"id":"emp-kenji","name":"Kenji Sato","businessUnit":"Engineering","role":"Engineering Manager","annualBudgetKg":2800,"usedKg":940,"committedKg":180},
+  {"id":"emp-priya","name":"Priya Raman","businessUnit":"Customer Support","role":"Support Director","annualBudgetKg":4200,"usedKg":2980,"committedKg":540},
+  {"id":"emp-oliver","name":"Oliver Brooks","businessUnit":"Enablement","role":"Enablement Partner","annualBudgetKg":2400,"usedKg":760,"committedKg":210}
+]

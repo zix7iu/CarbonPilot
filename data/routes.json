@@ -1,0 +1,62 @@
+[
+  {
+    "id":"london-paris","origin":"London","destination":"Paris","originCountry":"United Kingdom","destinationCountry":"France","currency":"USD","distanceKm":343,"regionType":"regional","flightDurationMin":80,
+    "options":[
+      {"mode":"train","basePrice":185,"durationMin":165,"earliestArrival":"09:18"},
+      {"mode":"economy","basePrice":220,"durationMin":235,"earliestArrival":"09:05"},
+      {"mode":"business","basePrice":490,"durationMin":225,"earliestArrival":"09:05"}
+    ]
+  },
+  {
+    "id":"berlin-madrid","origin":"Berlin","destination":"Madrid","originCountry":"Germany","destinationCountry":"Spain","currency":"USD","distanceKm":1870,"regionType":"regional","flightDurationMin":185,
+    "options":[
+      {"mode":"economy","basePrice":260,"durationMin":315,"earliestArrival":"10:40"},
+      {"mode":"business","basePrice":690,"durationMin":305,"earliestArrival":"10:40"}
+    ]
+  },
+  {
+    "id":"new-york-boston","origin":"New York","destination":"Boston","originCountry":"United States","destinationCountry":"United States","currency":"USD","distanceKm":306,"regionType":"domestic","flightDurationMin":70,
+    "options":[
+      {"mode":"train","basePrice":95,"durationMin":255,"earliestArrival":"09:35"},
+      {"mode":"economy","basePrice":170,"durationMin":230,"earliestArrival":"09:15"},
+      {"mode":"business","basePrice":430,"durationMin":220,"earliestArrival":"09:15"}
+    ]
+  },
+  {
+    "id":"new-york-singapore","origin":"New York","destination":"Singapore","originCountry":"United States","destinationCountry":"Singapore","currency":"USD","distanceKm":15344,"regionType":"intercontinental","flightDurationMin":1120,
+    "options":[
+      {"mode":"economy","basePrice":1380,"durationMin":1280,"earliestArrival":"08:45"},
+      {"mode":"business","basePrice":5750,"durationMin":1240,"earliestArrival":"08:45"}
+    ]
+  },
+  {
+    "id":"tokyo-osaka","origin":"Tokyo","destination":"Osaka","originCountry":"Japan","destinationCountry":"Japan","currency":"USD","distanceKm":404,"regionType":"domestic","flightDurationMin":70,
+    "options":[
+      {"mode":"train","basePrice":96,"durationMin":175,"earliestArrival":"09:10"},
+      {"mode":"economy","basePrice":145,"durationMin":240,"earliestArrival":"09:25"},
+      {"mode":"business","basePrice":360,"durationMin":225,"earliestArrival":"09:25"}
+    ]
+  },
+  {
+    "id":"sydney-frankfurt","origin":"Sydney","destination":"Frankfurt","originCountry":"Australia","destinationCountry":"Germany","currency":"USD","distanceKm":16486,"regionType":"intercontinental","flightDurationMin":1260,
+    "options":[
+      {"mode":"economy","basePrice":1610,"durationMin":1420,"earliestArrival":"09:30"},
+      {"mode":"business","basePrice":6420,"durationMin":1380,"earliestArrival":"09:30"}
+    ]
+  },
+  {
+    "id":"amsterdam-brussels","origin":"Amsterdam","destination":"Brussels","originCountry":"Netherlands","destinationCountry":"Belgium","currency":"USD","distanceKm":210,"regionType":"regional","flightDurationMin":55,
+    "options":[
+      {"mode":"train","basePrice":64,"durationMin":125,"earliestArrival":"08:55"},
+      {"mode":"economy","basePrice":180,"durationMin":220,"earliestArrival":"09:20"},
+      {"mode":"business","basePrice":410,"durationMin":210,"earliestArrival":"09:20"}
+    ]
+  },
+  {
+    "id":"san-francisco-los-angeles","origin":"San Francisco","destination":"Los Angeles","originCountry":"United States","destinationCountry":"United States","currency":"USD","distanceKm":559,"regionType":"domestic","flightDurationMin":85,
+    "options":[
+      {"mode":"economy","basePrice":155,"durationMin":240,"earliestArrival":"09:10"},
+      {"mode":"business","basePrice":390,"durationMin":230,"earliestArrival":"09:10"}
+    ]
+  }
+]

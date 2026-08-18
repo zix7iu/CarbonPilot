@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.vercel/
+.env*
+!.env.example
+.DS_Store
+coverage/
+.audit/
+
+# Local product source material. This directory contains the raw travel
+# workbook and reference assets and must never be published to GitHub.
+docs/

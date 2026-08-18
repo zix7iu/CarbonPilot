@@ -1,0 +1,7 @@
+[
+  {"id":"advance-booking","version":"1.0","label":"Advance booking","citation":"Book intercontinental travel 21 days ahead, regional international travel 14 days ahead, and domestic travel 7 days ahead."},
+  {"id":"cabin-class","version":"1.0","label":"Cabin class","citation":"Economy is the default cabin for flights under 12 hours."},
+  {"id":"rail-first","version":"1.0","label":"Rail first","citation":"Prefer rail when door-to-door time is no more than 4.5 hours and the arrival requirement is met."},
+  {"id":"internal-travel","version":"1.0","label":"Internal travel","citation":"Offer a virtual meeting first for Internal and Enablement travel."},
+  {"id":"carbon-budget","version":"1.0","label":"Carbon budget","citation":"Trips that exceed the employee's annual carbon budget require manager review."}
+]

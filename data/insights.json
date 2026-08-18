@@ -1,0 +1,202 @@
+{
+  "meta": {
+    "source": "Travel_Data_With_Emissions.xlsx",
+    "label": "Demo using synthetic and anonymized data",
+    "generatedAt": "2026-08-17T07:10:58.391Z",
+    "methodology": "Aggregated locally from the source workbook. Scenario controls are applied sequentially at cohort level to prevent double counting."
+  },
+  "summary": {
+    "totalTrips": 87053,
+    "totalEmissionsKg": 112525859.048,
+    "outOfPolicyTrips": 16043,
+    "outOfPolicyRate": 0.18429003
+  },
+  "byMode": [
+    {
+      "name": "Business Class Flight",
+      "trips": 20015,
+      "emissionsKg": 47938051.995
+    },
+    {
+      "name": "Economy Flight",
+      "trips": 36413,
+      "emissionsKg": 45067696.392
+    },
+    {
+      "name": "BMW 3 diesel",
+      "trips": 8872,
+      "emissionsKg": 5276754.459
+    },
+    {
+      "name": "Volkswagen Golf diesel",
+      "trips": 7289,
+      "emissionsKg": 4385533.633
+    },
+    {
+      "name": "First Class Flight",
+      "trips": 1284,
+      "emissionsKg": 4203381.127
+    },
+    {
+      "name": "Volkswagen Golf petrol",
+      "trips": 5906,
+      "emissionsKg": 3541974.173
+    },
+    {
+      "name": "Train",
+      "trips": 4262,
+      "emissionsKg": 821307.61
+    },
+    {
+      "name": "BMW 3 plugin hybrid",
+      "trips": 1511,
+      "emissionsKg": 674526.728
+    },
+    {
+      "name": "Fiat 500 electric",
+      "trips": 1501,
+      "emissionsKg": 616632.93
+    }
+  ],
+  "byBusinessUnit": [
+    {
+      "name": "Sales",
+      "trips": 29105,
+      "emissionsKg": 37841763.037
+    },
+    {
+      "name": "Marketing",
+      "trips": 16311,
+      "emissionsKg": 21067217.221
+    },
+    {
+      "name": "Value Engineering",
+      "trips": 8587,
+      "emissionsKg": 10878099.645
+    },
+    {
+      "name": "Customer Support",
+      "trips": 7122,
+      "emissionsKg": 9276133.436
+    },
+    {
+      "name": "Executive Management",
+      "trips": 6270,
+      "emissionsKg": 8012071.512
+    },
+    {
+      "name": "Ecosystem",
+      "trips": 4665,
+      "emissionsKg": 6295377.89
+    },
+    {
+      "name": "Services",
+      "trips": 4438,
+      "emissionsKg": 5631995.515
+    },
+    {
+      "name": "Operations",
+      "trips": 3623,
+      "emissionsKg": 4602611.313
+    },
+    {
+      "name": "Legal",
+      "trips": 2125,
+      "emissionsKg": 2788644.38
+    },
+    {
+      "name": "Office Management",
+      "trips": 1878,
+      "emissionsKg": 2387696.009
+    },
+    {
+      "name": "Engineering",
+      "trips": 1188,
+      "emissionsKg": 1579423.801
+    },
+    {
+      "name": "Finance",
+      "trips": 1002,
+      "emissionsKg": 1224045.869
+    },
+    {
+      "name": "Product Management",
+      "trips": 644,
+      "emissionsKg": 817893.226
+    },
+    {
+      "name": "Sustainability",
+      "trips": 95,
+      "emissionsKg": 122886.193
+    }
+  ],
+  "topRoutes": [
+    {
+      "name": "Sydney → Frankfurt",
+      "trips": 7165,
+      "emissionsKg": 25021179.739
+    },
+    {
+      "name": "Sydney → Los Angeles",
+      "trips": 7373,
+      "emissionsKg": 18564639.321
+    },
+    {
+      "name": "São Paulo → Miami",
+      "trips": 7573,
+      "emissionsKg": 10086665.916
+    },
+    {
+      "name": "Sydney → Singapore",
+      "trips": 6528,
+      "emissionsKg": 8612657.563
+    },
+    {
+      "name": "São Paulo → Johannesburg",
+      "trips": 5493,
+      "emissionsKg": 8271198.54
+    },
+    {
+      "name": "Beijing → Moscow",
+      "trips": 4476,
+      "emissionsKg": 5885823.502
+    },
+    {
+      "name": "Beijing → New Delhi",
+      "trips": 4783,
+      "emissionsKg": 4472408.515
+    },
+    {
+      "name": "Sydney → Beijing",
+      "trips": 1775,
+      "emissionsKg": 3653297.223
+    },
+    {
+      "name": "São Paulo → Tokyo",
+      "trips": 940,
+      "emissionsKg": 3532476.288
+    },
+    {
+      "name": "New York → Mexico City",
+      "trips": 4273,
+      "emissionsKg": 3061194.735
+    }
+  ],
+  "scenario": {
+    "economyResidualFactor": 0.55,
+    "cohorts": {
+      "businessOnly": {
+        "trips": 16299,
+        "emissionsKg": 38982342.037
+      },
+      "virtualOnly": {
+        "trips": 12254,
+        "emissionsKg": 11803418.085
+      },
+      "overlap": {
+        "trips": 3716,
+        "emissionsKg": 8955709.958
+      }
+    }
+  }
+}

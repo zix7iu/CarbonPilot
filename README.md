@@ -1,0 +1,126 @@
+# CarbonPilot AI
+
+CarbonPilot AI is a portfolio-ready enterprise travel decarbonization WebApp. It helps an employee compare executable travel options before booking, using deterministic emissions, cost, time, carbon-budget, and policy logic. AI is limited to structuring natural-language intent and organizing already-submitted facts.
+
+> Demo using synthetic and anonymized data. This is a decision-support concept, not a booking platform or a formal Scope 3 accounting product.
+
+## MVP
+
+- **Plan a Trip** — structured trip intent, optional natural-language extraction, 2–3 ranked options, carbon budget context, selection, and submission.
+- **Approval** — submitted facts, selected versus lowest-carbon feasible option, differences, policy evidence, an AI/fallback summary, and Approve / Request changes actions.
+- **Insights** — workbook-derived aggregate metrics, mode mix, business-unit ranking, route hotspots, and a non-additive two-policy scenario simulator.
+
+The demo includes eight supported routes and four one-click interview scenarios. Request state is persisted in `localStorage`; no database or authentication is required.
+
+## Tech stack
+
+Next.js App Router, TypeScript, Tailwind CSS, Recharts, Lucide icons, Zod, the official OpenAI JavaScript SDK, and localStorage.
+
+Node.js 22 or newer is required. The current OpenAI SDK dependency also requires Node.js 22+.
+
+## Local setup
+
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). `OPENAI_API_KEY` is optional; the full flow works without it.
+
+To enable live AI extraction, create an OpenAI Platform project API key and add it to `.env.local` (never commit this file):
+
+```bash
+OPENAI_API_KEY=sk-your-project-key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Restart the dev server after changing environment variables. The Plan a Trip page sends natural-language text to the server-only Route Handler, which returns a validated `TripIntent` and fills recognized form fields. Without a key—or on timeout/error—the same interaction uses the deterministic parser.
+
+If the page reports a local fallback even though a key is configured, check the server log for the safe reason (`authentication`, `rate_limit`, `timeout`, or `api_error`). A timeout before any HTTP status usually indicates that the local network, proxy, SSL configuration, or firewall cannot reach the OpenAI API. The fallback still extracts partial supported-route details, normalizes obvious city typos, and leaves genuinely missing fields blank. Test the deployed Vercel environment separately because it does not use the laptop's outbound network path.
+
+### School or institutional API keys
+
+Some schools issue credentials for their own OpenAI-compatible gateway rather than for `api.openai.com`. In that case, obtain the exact API base URL and model name from the school and configure:
+
+```bash
+OPENAI_API_KEY=the-school-issued-key
+OPENAI_BASE_URL=https://the-school-gateway.example/v1
+OPENAI_MODEL=the-model-name-supported-by-the-school
+```
+
+The gateway must support the OpenAI Chat Completions API and Structured Outputs used by this project. Azure OpenAI deployments or provider-specific APIs require their own endpoint documentation before adaptation. Never prefix any of these variables with `NEXT_PUBLIC_`.
+
+Validation commands:
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+The build script uses Next.js' webpack builder because the local sandbox used for this project prevents Turbopack's CSS worker from binding to a loopback port. This does not change application behavior or Vercel compatibility.
+
+## OpenAI integration and fallback
+
+The Route Handler at `app/api/copilot/route.ts`:
+
+- reads `OPENAI_API_KEY` only on the server;
+- defaults to `gpt-4o-mini` and supports an `OPENAI_MODEL` override;
+- uses Chat Completions, Zod, and Structured Outputs to match the school playground configuration;
+- limits input to 800 characters and output to a small token budget;
+- uses a seven-second SDK timeout and disables automatic retries;
+- applies a best-effort in-memory request limit;
+- falls back for missing keys, timeouts, API errors, invalid schemas, or unverified numeric output;
+- never asks the model to calculate emissions, prices, duration, budgets, policies, option feasibility, rankings, or scenario outcomes.
+
+Do not create any `NEXT_PUBLIC_OPENAI_*` variable.
+
+## Source data and aggregation
+
+The source workbook remains in `docs/Travel_Data_With_Emissions.xlsx`. It is never copied to `public`, imported by browser code, or read by a server route.
+
+Regenerate the safe aggregate:
+
+```bash
+npm run data:aggregate
+```
+
+The script writes `data/insights.json` and:
+
+- aggregates 87,053 records and 112,525.859 tCO₂e;
+- calculates Out-of-policy as 16,043 / 87,053 = 18.429%;
+- fixes `SÃ£o Paulo` to `São Paulo` before route aggregation;
+- omits EmployeeNumber, TripID, EntityCode, ProcessCode, and every other row-level identifier;
+- prepares three mutually exclusive scenario cohorts: business-only, virtualization-only, and overlap.
+
+Scenario policies are applied sequentially to the overlap cohort. Business-class conversions first reduce eligible emissions to 55% of the source value; virtualization then removes the remaining emissions for its selected share. Affected trip counts use the same union logic, so overlapping strategies are never directly added.
+
+## Deterministic decision logic
+
+The functions in `lib/trip-engine.ts` and `lib/scenario-engine.ts` own all decision-critical calculations:
+
+- `calculateEmissionKg` — route distance × versioned demo factor × travelers;
+- `calculateBudget` — annual budget − used − committed − candidate trip;
+- `evaluatePolicies` — advance booking, cabin, rail-first, internal travel, and carbon budget;
+- `generateOptions` — arrival/budget filtering, policy precedence, transparent scoring, and ranking;
+- `calculateScenario` — sequential, overlap-safe policy simulation.
+
+All route prices, durations, distances, and available modes are stable demo estimates in `data/routes.json`. No live ticket, timetable, or booking API is used.
+
+## Deploy to Vercel
+
+1. Push the repository to GitHub, GitLab, or Bitbucket.
+2. Import the repository into Vercel as a Next.js project.
+3. Use Node.js 22.x or newer. The `engines` field in `package.json` declares this requirement.
+4. Optional environment variables:
+   - `OPENAI_API_KEY` — server-side project API key.
+   - `OPENAI_MODEL` — defaults to `gpt-4o-mini`.
+   - `OPENAI_BASE_URL` — optional OpenAI-compatible institutional gateway URL.
+5. Deploy. No database, storage, cron, queue, or additional service is required.
+
+`docs/`, `.audit/`, tests, and coverage are excluded through `.vercelignore`. The deployed app uses only the safe aggregate JSON and fictional demo employees/routes.
+
+## Explicitly out of scope
+
+Real SSO or accounts, databases, live rail/flight pricing, booking or payment, email workflows, arbitrary worldwide routes, complex RAG, carbon credits or SAF purchases, actual-reduction accounting, and any official Celonis branding or product claim.
