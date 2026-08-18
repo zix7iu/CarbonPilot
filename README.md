@@ -110,14 +110,36 @@ All route prices, durations, distances, and available modes are stable demo esti
 
 ## Deploy to Vercel
 
-1. Push the repository to GitHub, GitLab, or Bitbucket.
-2. Import the repository into Vercel as a Next.js project.
-3. Use Node.js 22.x or newer. The `engines` field in `package.json` declares this requirement.
-4. Optional environment variables:
-   - `OPENAI_API_KEY` — server-side project API key.
-   - `OPENAI_MODEL` — defaults to `gpt-4o-mini`.
-   - `OPENAI_BASE_URL` — optional OpenAI-compatible institutional gateway URL.
-5. Deploy. No database, storage, cron, queue, or additional service is required.
+1. In the Vercel dashboard, choose **Add New > Project** and import
+   `https://github.com/zix7iu/CarbonPilot`.
+2. Keep **Framework Preset** as `Next.js` and **Root Directory** as `./`. Vercel
+   can use the repository defaults for install, build, and output settings.
+3. Use Node.js 22.x or newer. The `engines` field in `package.json` declares this
+   requirement.
+4. To enable live AI extraction, add these server-side Environment Variables for
+   both **Production** and **Preview** before deploying:
+
+   ```text
+   OPENAI_API_KEY=<your key>
+   OPENAI_MODEL=gpt-4o-mini
+   OPENAI_BASE_URL=https://api.openai.com/v1
+   ```
+
+   Do not add `NEXT_PUBLIC_` to any of these names. If the school provides a
+   separate gateway URL, use its documented `/v1` base URL instead of
+   `https://api.openai.com/v1`.
+5. Select **Deploy**. No database, storage, cron, queue, or additional service is
+   required.
+6. If an environment variable is added or changed after a deployment, trigger a
+   new deployment from **Deployments > Redeploy** before testing it.
+
+For a live AI check, open **Plan a Trip**, enter `Travel from New York to Boston
+on Aug 30, $300 budget for 3 people`, and select **Analyze & fill fields**. An
+`AI filled ...` notice confirms a live model response. A `Local fallback ...`
+notice means the deterministic fallback kept the demo working; inspect the
+`/api/copilot` Function log in Vercel to distinguish authentication, rate-limit,
+timeout, and provider errors. A school-issued key may be restricted to the school
+portal even when the model name is supported.
 
 `docs/`, `.audit/`, tests, and coverage are excluded through `.vercelignore`. The deployed app uses only the safe aggregate JSON and fictional demo employees/routes.
 
