@@ -7,8 +7,15 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
+    "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "knowledge:index": "vite-node scripts/build-policy-index.ts",
+    "eval:agent:data": "vite-node --config vitest.config.ts scripts/generate-agent-eval-dataset.ts",
+    "eval:agent": "vite-node --config vitest.config.ts scripts/run-agent-evals.ts",
+    "eval:agent:live": "vite-node --config vitest.config.ts scripts/run-live-agent-evals.ts",
+    "smoke:llm": "vite-node --config vitest.config.ts scripts/smoke-llm.ts",
+    "eval:agent:pending": "vite-node --config vitest.config.ts scripts/run-agent-evals.ts --include-pending",
     "data:aggregate": "node scripts/aggregate-travel-data.mjs"
   },
   "dependencies": {

@@ -4,8 +4,10 @@ node_modules/
 .env*
 !.env.example
 .DS_Store
+.Rhistory
 coverage/
 .audit/
+*.tsbuildinfo
 
 # Local product source material. This directory contains the raw travel
 # workbook and reference assets and must never be published to GitHub.

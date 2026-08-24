@@ -9,8 +9,11 @@ import {
   TrainFront,
 } from "lucide-react";
 import { formatDuration } from "@/lib/trip-engine";
+import { calculateEmissions } from "@/domain/emissions/calculate-emissions";
+import type { RetrievalResult } from "@/domain/knowledge/schemas";
 import type { TravelOption } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
+import { PolicyCitation } from "@/components/rag/policy-citation";
 
 const icons = { train: TrainFront, economy: Plane, business: BriefcaseBusiness, virtual: Leaf };
 
@@ -22,6 +25,11 @@ interface OptionCardProps {
   onExplain?: () => void;
   explaining?: boolean;
   explanation?: { text: string; mode: "openai" | "fallback" };
+  citations?: RetrievalResult["hits"];
+  confidence?: number;
+  distanceKm?: number;
+  travelers?: number;
+  recommendedOption?: TravelOption;
 }
 
 export function OptionCard({
@@ -32,9 +40,16 @@ export function OptionCard({
   onExplain,
   explaining = false,
   explanation,
+  citations = [],
+  confidence,
+  distanceKm,
+  travelers = 1,
+  recommendedOption,
 }: OptionCardProps) {
   const Icon = icons[option.mode];
   const modeled = option.source === "Modeled demo estimate";
+  const nonCompliantRules = option.policyChecks.filter((check) => check.status !== "Compliant");
+  const calculation = distanceKm === undefined ? null : calculateEmissions({ distanceKm, mode: option.mode, travelers });
 
   return (
     <article
@@ -45,7 +60,7 @@ export function OptionCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className={`grid size-10 place-items-center rounded-xl ${recommended ? "bg-[#e8f6ef] text-[#106d4e]" : "bg-[#edf3f7] text-[#274861]"}`}><Icon size={19} /></span>
-          <div><h3 className="font-bold text-[#15334b]">{option.label}</h3><p className="mt-0.5 text-[11px] font-semibold uppercase text-[#80909b]">{option.source}</p></div>
+          <div><h3 className="font-bold text-[#15334b]">{option.label}</h3></div>
         </div>
         <StatusBadge status={option.policyStatus} />
       </div>
@@ -54,6 +69,13 @@ export function OptionCard({
         <div><dt className="text-[11px] font-semibold text-[#768795]">Door to door</dt><dd className="mt-1 text-lg font-bold tabular text-[#15334b]">{formatDuration(option.durationMin)}</dd></div>
         <div><dt className="text-[11px] font-semibold text-[#768795]">Emissions</dt><dd className="mt-1 text-lg font-bold tabular text-[#117654]">{option.emissionKg}<span className="ml-1 text-xs font-semibold">kg</span></dd></div>
       </dl>
+
+      {option.policyStatus !== "Compliant" && (
+        <div className="mt-4 rounded-xl border border-[#ead8a9] bg-[#fff8e6] px-3 py-2.5 text-xs text-[#73560e]">
+          <p className="font-extrabold">Needs manager review</p>
+          <p className="mt-1 leading-5">Triggered: {nonCompliantRules.map((check) => `${check.label} (${check.policyId})`).join(", ") || option.policyStatus}.</p>
+        </div>
+      )}
 
       {option.flightService && (
         <div className="mt-4 rounded-xl border border-[#dce8e3] bg-[#f7faf9] p-3">
@@ -79,11 +101,32 @@ export function OptionCard({
         </div>
       )}
 
-      <p className="mt-4 min-h-10 text-sm leading-5 text-[#425d70]">{option.reason}</p>
-      <p className="mt-3 text-xs text-[#7a8995]">Trade-off: {option.tradeoff}</p>
+      <div className="mt-4 min-h-10">
+        <p className="text-[10px] font-extrabold uppercase tracking-[.1em] text-[#758894]">{recommended ? "Why selected" : "Why not selected"}</p>
+        <p className="mt-1 text-sm leading-5 text-[#425d70]">{recommended ? option.reason : `${option.policyStatus !== "Compliant" ? `Requires ${option.policyStatus.toLowerCase()} handling. ` : "Ranked below the recommendation on the deterministic score. "}${option.tradeoff}`}</p>
+      </div>
+      <p className="mt-3 text-xs text-[#7a8995]">Trade-off: {option.tradeoff}{!recommended && recommendedOption ? ` Recommended score ${recommendedOption.score}; this option ${option.score}.` : ""}</p>
+
+      <details className="mt-4 rounded-xl border border-[#e1e9e6] bg-[#fafcfb]">
+        <summary className="cursor-pointer px-3 py-2.5 text-xs font-bold text-[#35566a]">Calculation details</summary>
+        <div className="border-t border-[#e5ece9] px-3 py-3 text-[11px] leading-5 text-[#657b89]">
+          <p>Price: ${(option.cost / travelers).toLocaleString("en-US", { maximumFractionDigits: 2 })} per traveler × {travelers} = ${option.cost.toLocaleString("en-US")}.</p>
+          {calculation && <p>{option.mode === "virtual" ? `Emissions: 0.2 kg CO₂e × ${travelers} traveler(s)` : `Emissions: ${distanceKm?.toLocaleString("en-US")} km × ${calculation.factorKgPerPassengerKm} kg CO₂e/passenger-km × ${travelers}`} = {option.emissionKg} kg CO₂e.</p>}
+          {calculation && <p>Factor version: {calculation.factorVersion}. Ranking score: {option.score}.</p>}
+        </div>
+      </details>
+
+      <details className="mt-3 rounded-xl border border-[#dbe7e2] bg-white">
+        <summary className="cursor-pointer px-3 py-2.5 text-xs font-bold text-[#35566a]">Policy evidence · {option.policyChecks.length} rule checks</summary>
+        <div className="space-y-2 border-t border-[#e5ece9] p-3">
+          {option.policyChecks.map((check) => <div key={`${check.policyId}-${check.matchedRule}`} className="rounded-lg bg-[#f5f8f7] p-2.5"><div className="flex items-center justify-between gap-2"><p className="text-[11px] font-bold text-[#2f5065]">{check.label}</p><span className="text-[10px] font-bold text-[#718397]">v{check.version}</span></div><p className="mt-1 text-[11px] leading-4 text-[#657b89]">{check.reason}</p><p className="mt-1 text-[10px] text-[#87959e]">Matched: {check.matchedRule}</p></div>)}
+          {recommended && citations.map((citation) => <PolicyCitation key={citation.citationId} citation={citation} />)}
+        </div>
+      </details>
 
       {recommended && (
         <div className="mt-4 border-t border-[#edf1ef] pt-4">
+          {confidence !== undefined && <p className="mb-3 text-[11px] font-bold text-[#5d7484]">Recommendation confidence: <span className="tabular text-[#116c4d]">{Math.round(confidence * 100)}%</span></p>}
           {explanation ? (
             <div className="rounded-xl bg-[#eef8f3] p-3">
               <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[.1em] text-[#126d4e]"><Sparkles size={13} />{explanation.mode === "openai" ? "AI-generated explanation" : "Rule-based explanation"}</p>

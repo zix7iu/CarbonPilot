@@ -238,11 +238,23 @@ export async function POST(request: NextRequest) {
       ? recommendationFallback(parsed.data.input)
       : approvalFallback(parsed.data.input);
   const apiKey = process.env.OPENAI_API_KEY;
+  const llmMode = process.env.LLM_MODE?.trim().toLowerCase();
+  if (llmMode !== "live") {
+    return NextResponse.json({ data: fallback, mode: "fallback", fallbackReason: "llm_mode_mock" });
+  }
   if (!apiKey) return NextResponse.json({ data: fallback, mode: "fallback", fallbackReason: "missing_api_key" });
 
   const baseURL = process.env.OPENAI_BASE_URL?.trim() || undefined;
-  const client = new OpenAI({ apiKey, baseURL, timeout: 15_000, maxRetries: 0 });
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const configuredTimeout = Number(process.env.LLM_TIMEOUT_MS);
+  const timeout = Number.isFinite(configuredTimeout)
+    ? Math.min(60_000, Math.max(100, configuredTimeout))
+    : 15_000;
+  const configuredRetries = Number(process.env.LLM_MAX_RETRIES);
+  const maxRetries = Number.isInteger(configuredRetries)
+    ? Math.min(1, Math.max(0, configuredRetries))
+    : 1;
+  const client = new OpenAI({ apiKey, baseURL, timeout, maxRetries });
+  const model = process.env.OPENAI_MODEL || "openai/gpt-oss-20b";
   const isGroq = baseURL?.includes("api.groq.com") ?? false;
   const tokenSettings = isGroq
     ? { max_completion_tokens: 1_024, reasoning_effort: "low" as const }

@@ -16,6 +16,8 @@ export const tripIntentSchema = z.object({
   purpose: tripPurposeSchema,
   budget: z.number().nonnegative(),
   travelers: z.number().int().min(1).max(20),
+  preferredMode: z.enum(["train", "flight", "virtual", "car"]).nullable().default(null),
+  cabinClass: z.enum(["economy", "premium_economy", "business", "first"]).nullable().default(null),
 });
 
 export const currencyCodeSchema = z.enum(["USD", "CNY", "EUR", "GBP", "JPY", "AUD", "SGD", "CAD"]);
@@ -31,6 +33,8 @@ export const parsedIntentSchema = z.object({
   budgetCurrency: currencyCodeSchema.nullable(),
   budgetScope: budgetScopeSchema.nullable(),
   travelers: z.number().int().min(1).max(20).nullable(),
+  preferredMode: z.enum(["train", "flight", "virtual", "car"]).nullable(),
+  cabinClass: z.enum(["economy", "premium_economy", "business", "first"]).nullable(),
   clarification: z.string().max(180).nullable(),
 });
 

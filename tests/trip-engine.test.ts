@@ -72,6 +72,20 @@ describe("trip engine", () => {
     ).toMatchObject({ departureDate: "2026-08-21" });
   });
 
+  it.each([
+    ["Wednesday this week", "2026-08-26"],
+    ["Sunday", "2026-08-30"],
+    ["Monday", "2026-08-24"],
+    ["next Monday", "2026-08-31"],
+  ])("resolves %s from the current local week", (datePhrase, expectedDate) => {
+    expect(
+      deterministicParseIntent(
+        `London to Paris on ${datePhrase} for a client meeting`,
+        new Date(2026, 7, 24, 12),
+      ),
+    ).toMatchObject({ departureDate: expectedDate });
+  });
+
   it("normalizes an obvious city typo and abbreviated month in fallback mode", () => {
     expect(
       deterministicParseIntent("Travel from London to Pairs on Aug 29th", new Date(2026, 7, 18, 12)),
@@ -192,5 +206,22 @@ describe("trip engine", () => {
       departureDate: "2026-08-21",
       purpose: "Conference",
     });
+  });
+
+  it.each([
+    ["Paris", "London"], ["Boston", "New York"], ["Osaka", "Tokyo"],
+    ["Brussels", "Amsterdam"], ["Los Angeles", "San Francisco"],
+  ])("preserves the stated reverse-route direction from %s to %s", (origin, destination) => {
+    expect(deterministicParseIntent(`Travel from ${origin} to ${destination} on 2026-10-20 for a conference, budget $1200 for 2 travelers.`)).toMatchObject({ origin, destination });
+  });
+
+  it.each([
+    ["I want to fly from London to Paris", "flight", "economy"],
+    ["I prefer train from Paris to London", "train", null],
+    ["Business class from New York to Singapore", "flight", "business"],
+    ["First class from Sydney to Frankfurt", "flight", "first"],
+    ["Economy flight from Berlin to Madrid", "flight", "economy"],
+  ])("extracts mode and cabin from %s", (input, preferredMode, cabinClass) => {
+    expect(deterministicParseIntent(input)).toMatchObject({ preferredMode, cabinClass });
   });
 });

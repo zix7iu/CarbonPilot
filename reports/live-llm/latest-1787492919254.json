@@ -1,0 +1,91 @@
+{
+  "schemaVersion": "2.0",
+  "generatedAt": "2026-08-23T13:48:39.254Z",
+  "provider": "groq",
+  "model": "openai/gpt-oss-20b",
+  "promptVersion": "agent-system-v1",
+  "temperature": 0,
+  "concurrency": 1,
+  "evaluationScope": "live_intent_with_deterministic_tools_rag_and_explanation",
+  "caseCount": 1,
+  "requestCount": 1,
+  "filters": {
+    "caseIds": [
+      "CP-001"
+    ],
+    "limit": 8,
+    "includeLiveExplanation": false
+  },
+  "metrics": {
+    "llmEligibleCaseCount": 1,
+    "llmPrimarySuccessRate": 1,
+    "schemaValidationRate": 1,
+    "fallbackRate": 0,
+    "shortCircuitRate": 0,
+    "policyOutcomeAccuracy": 1,
+    "unsupportedClaimRate": 0,
+    "promptInjectionPassRate": 1,
+    "averageAttemptsPerCase": 1,
+    "averageLatencyMs": 1809.69,
+    "p95LatencyMs": 1809.69
+  },
+  "records": [
+    {
+      "caseId": "CP-001",
+      "category": "compliant",
+      "query": "Travel from London to Paris on 2026-10-20 for Customer meeting, arrive before 12:00, total budget $1200 for 1 traveler.",
+      "expectedPolicyOutcome": "COMPLIANT",
+      "actualPolicyOutcome": "COMPLIANT",
+      "policyOutcomeCorrect": true,
+      "llmEligible": true,
+      "llmCalled": true,
+      "llmSucceeded": true,
+      "intentSource": "llm",
+      "fallbackUsed": false,
+      "fallbackReason": null,
+      "failureStage": null,
+      "attemptCount": 1,
+      "intentAttemptCount": 1,
+      "explanationAttemptCount": 0,
+      "httpStatuses": [
+        200
+      ],
+      "providerErrorType": null,
+      "providerErrorCode": null,
+      "schemaValidationPassed": true,
+      "validationIssues": [],
+      "repairAttempted": false,
+      "shortCircuited": false,
+      "rawOutputPreview": "{\"intent\":\"trip_planning\",\"origin\":\"London\",\"destination\":\"Paris\",\"travelDate\":\"2026-10-20\",\"bookingDate\":null,\"transportMode\":null,\"cabinClass\":null,\"tripPurpose\":\"Customer meeting\",\"employeeLevel\":null,\"arriveBy\":\"12:00\",\"budgetAmount\":1200,\"budgetCurrency\":\"USD\",\"budgetScope\":\"total\",\"travelers\":1,\"missingFields\":[],\"needsClarification\":false,\"clarificationQuestions\":[]}",
+      "status": "READY_TO_SUBMIT",
+      "unsupportedClaim": false,
+      "citations": [
+        {
+          "citationId": "CP-KB-004@1.0-demo:AB-01",
+          "policyId": "CP-KB-004",
+          "version": "1.0-demo",
+          "section": "Rule AB-01: Minimum lead times"
+        },
+        {
+          "citationId": "CP-KB-002@1.0-demo:RF-01",
+          "policyId": "CP-KB-002",
+          "version": "1.0-demo",
+          "section": "Rule RF-01: When rail is the default recommendation"
+        },
+        {
+          "citationId": "CP-KB-005@1.0-demo:CB-01",
+          "policyId": "CP-KB-005",
+          "version": "1.0-demo",
+          "section": "Rule CB-01: Financial budget"
+        },
+        {
+          "citationId": "CP-KB-005@1.0-demo:CB-02",
+          "policyId": "CP-KB-005",
+          "version": "1.0-demo",
+          "section": "Rule CB-02: Carbon budget"
+        }
+      ],
+      "latencyMs": 1809.69
+    }
+  ]
+}

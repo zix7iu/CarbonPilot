@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertCircle, ArrowDownRight, BarChart3, Info, Leaf, Route } from "lucide-react";
+import { AlertCircle, ArrowDownRight, BarChart3, Leaf, Route } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import insights from "@/data/insights.json";
-import { calculateScenario } from "@/lib/scenario-engine";
+import { calculateAvoidedEmissions } from "@/domain/scenario/calculate-avoided-emissions";
 
 const COLORS = ["#137a57", "#295f7a", "#4d8b71", "#7c9caf", "#9ab9aa", "#c4d3ce", "#a8b3bd", "#d3ddd8", "#738d7f"];
 const tonnes = (kg: number) => kg / 1000;
@@ -14,7 +14,12 @@ export function InsightsDashboard() {
   const [businessRate, setBusinessRate] = useState(35);
   const [virtualRate, setVirtualRate] = useState(30);
   const result = useMemo(
-    () => calculateScenario(insights.scenario.cohorts, businessRate, virtualRate, insights.scenario.economyResidualFactor),
+    () => calculateAvoidedEmissions({
+      cohorts: insights.scenario.cohorts,
+      businessConversionRate: businessRate,
+      virtualizationRate: virtualRate,
+      economyResidualFactor: insights.scenario.economyResidualFactor,
+    }),
     [businessRate, virtualRate],
   );
   const modeData = insights.byMode.map((item) => ({ name: item.name.replace(" Flight", ""), value: tonnes(item.emissionsKg) }));
@@ -23,8 +28,8 @@ export function InsightsDashboard() {
   return (
     <div className="mx-auto max-w-[1320px] px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div><p className="eyebrow">Portfolio emissions</p><h1 className="mt-2 text-3xl font-bold tracking-[-.035em] sm:text-4xl">See where policy can change the next decision.</h1><p className="mt-3 max-w-2xl text-[15px] leading-6 text-[#5c7182]">Aggregated from 87,053 anonymized synthetic travel records. No employee or trip identifiers are exposed.</p></div>
-        <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#cfe0da] bg-white px-3 py-2 text-xs font-bold text-[#416354]"><Info size={14} /> Demo using synthetic and anonymized data</div>
+        <div><p className="eyebrow">Portfolio emissions</p><h1 className="mt-2 text-3xl font-bold tracking-[-.035em] sm:text-4xl">See where policy can change the next decision.</h1><p className="mt-3 max-w-2xl text-[15px] leading-6 text-[#5c7182]">Explore travel emissions, policy hotspots and the potential effect of targeted interventions.</p></div>
+        <div className="inline-flex w-fit rounded-full border border-[#cfe0da] bg-white px-3 py-2 text-xs font-bold text-[#416354]">Demo portfolio</div>
       </div>
 
       <section className="surface mt-8 overflow-hidden rounded-2xl">
@@ -66,7 +71,7 @@ export function InsightsDashboard() {
             <div className="rounded-xl bg-white p-4 shadow-sm"><span className="grid size-8 place-items-center rounded-lg bg-[#e7f6ee] text-[#126b4c]"><ArrowDownRight size={17} /></span><p className="mt-3 text-[11px] font-bold uppercase tracking-[.09em] text-[#6f8378]">Estimated reduction</p><p className="mt-1 text-2xl font-bold tabular text-[#0e5d43]">{Math.round(tonnes(result.reductionKg)).toLocaleString()}<span className="ml-1 text-sm">tCO₂e</span></p></div>
             <div className="rounded-xl bg-white p-4 shadow-sm"><span className="grid size-8 place-items-center rounded-lg bg-[#edf3f7] text-[#27526b]"><AlertCircle size={17} /></span><p className="mt-3 text-[11px] font-bold uppercase tracking-[.09em] text-[#6f7f8a]">Affected trips</p><p className="mt-1 text-2xl font-bold tabular text-[#173e56]">{result.affectedTrips.toLocaleString()}</p></div>
           </div>
-          <p className="mt-4 text-[11px] leading-5 text-[#6f8177]">Demo estimate. Business-class rows convert to 55% of original emissions; virtualized eligible rows remove the remaining trip emissions. This is not an actual reduction claim.</p>
+          <p className="mt-4 text-[11px] leading-5 text-[#6f8177]">Business-class conversion and travel virtualization are applied sequentially so overlapping trips are counted once.</p>
         </section>
       </div>
     </div>

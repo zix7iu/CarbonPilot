@@ -1,9 +1,14 @@
 import { CircleGauge } from "lucide-react";
-import { calculateBudget } from "@/lib/trip-engine";
+import { checkCarbonBudget } from "@/domain/budget/check-carbon-budget";
 import type { Employee } from "@/lib/types";
 
 export function CarbonBudgetBar({ employee, additionalKg = 0 }: { employee: Employee; additionalKg?: number }) {
-  const budget = calculateBudget(employee, additionalKg);
+  const budget = checkCarbonBudget({
+    annualBudgetKg: employee.annualBudgetKg,
+    usedKg: employee.usedKg,
+    committedKg: employee.committedKg,
+    additionalKg,
+  });
   const over = budget.remainingKg < 0;
   return (
     <section className="surface rounded-2xl px-4 py-4 sm:px-5" aria-label="Annual carbon budget">

@@ -2,18 +2,27 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, Leaf, RotateCcw, Route, Stamp } from "lucide-react";
-import { resetDemoData } from "@/lib/storage";
+import { BarChart3, Gauge, Leaf, RotateCcw, Route, Stamp } from "lucide-react";
+import { DemoArchitectureDrawer } from "@/components/demo-architecture-drawer";
+import { DemoWorkspaceProvider, useDemoWorkspace } from "@/components/demo-workspace-provider";
+import { DemoRoleSwitcher } from "@/components/demo-role-switcher";
+import { DemoNotifications } from "@/components/demo-notifications";
 
 const nav = [
   { href: "/", label: "Plan a Trip", icon: Route },
   { href: "/approval", label: "Approval", icon: Stamp },
+  { href: "/dashboard", label: "Carbon Dashboard", icon: Gauge },
   { href: "/insights", label: "Insights", icon: BarChart3 },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  return <DemoWorkspaceProvider><AppShellContent>{children}</AppShellContent></DemoWorkspaceProvider>;
+}
+
+function AppShellContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { reset } = useDemoWorkspace();
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-[#dce6e2] bg-white/95 backdrop-blur">
@@ -45,22 +54,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
+          <DemoArchitectureDrawer />
+          <DemoNotifications />
+          <DemoRoleSwitcher />
           <button
             type="button"
             onClick={() => {
-              resetDemoData();
+              if (!window.confirm("Reset all local Demo Workspace requests, decisions and notifications?")) return;
+              reset();
               router.push("/");
               router.refresh();
             }}
             className="hidden items-center gap-1.5 rounded-lg border border-[#d7e2de] px-3 py-2 text-xs font-bold text-[#5c7180] hover:bg-[#f5f8f7] md:flex"
           >
-            <RotateCcw size={14} /> Reset demo
+            <RotateCcw size={14} /> Reset Demo Data
           </button>
         </div>
       </header>
       <main>{children}</main>
       <footer className="mx-auto flex max-w-[1440px] flex-col gap-2 border-t border-[#dce6e2] px-5 py-6 text-xs text-[#687c8c] sm:flex-row sm:items-center sm:justify-between lg:px-10">
-        <span>Demo using synthetic and anonymized data.</span>
+        <span>CarbonPilot Demo Workspace</span>
         <span>Concept developed from a Celonis-sponsored Columbia MSBA capstone.</span>
       </footer>
     </div>

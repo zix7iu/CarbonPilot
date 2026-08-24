@@ -2,12 +2,15 @@ import employeesData from "@/data/employees.json";
 import fxRatesData from "@/data/fx-rates.json";
 import routesData from "@/data/routes.json";
 import citiesData from "@/data/cities.json";
+import { checkCarbonBudget } from "@/domain/budget/check-carbon-budget";
+import { calculateEmissions } from "@/domain/emissions/calculate-emissions";
+import { evaluatePolicy } from "@/domain/policy/evaluate-policy";
+import { rankTravelOptions } from "@/domain/ranking/rank-travel-options";
 import type {
   City,
   DemoRoute,
   Employee,
   PolicyCheck,
-  PolicyStatus,
   TravelMode,
   TravelOption,
   TripIntent,
@@ -27,23 +30,11 @@ export const DEMO_FX = fxRatesData as {
   ratesToUsd: Record<SupportedCurrency, number>;
 };
 
-const EMISSION_FACTORS_KG_PER_PKM: Record<Exclude<TravelMode, "virtual">, number> = {
-  train: 0.014,
-  economy: 0.132,
-  business: 0.132 * 2.9,
-};
-
 const MODE_LABELS: Record<TravelMode, string> = {
   train: "Train",
   economy: "Economy flight",
   business: "Business flight",
   virtual: "Virtual meeting",
-};
-
-const STATUS_RANK: Record<PolicyStatus, number> = {
-  Compliant: 0,
-  Review: 1,
-  Exception: 2,
 };
 
 export function findCuratedRoute(origin: string, destination: string) {
@@ -139,38 +130,51 @@ export function calculateEmissionKg(
   mode: TravelMode,
   travelers: number,
 ) {
-  if (mode === "virtual") return Number((0.2 * travelers).toFixed(1));
-  return Number(
-    (route.distanceKm * EMISSION_FACTORS_KG_PER_PKM[mode] * travelers).toFixed(1),
-  );
+  return calculateEmissions({ distanceKm: route.distanceKm, mode, travelers }).emissionsKg;
 }
 
 export function calculateBudget(employee: Employee, additionalKg = 0) {
-  const usedAndCommitted = employee.usedKg + employee.committedKg;
-  return {
-    annualKg: employee.annualBudgetKg,
+  return checkCarbonBudget({
+    annualBudgetKg: employee.annualBudgetKg,
     usedKg: employee.usedKg,
     committedKg: employee.committedKg,
-    remainingKg: employee.annualBudgetKg - usedAndCommitted - additionalKg,
-    utilization: Math.min(
-      100,
-      ((usedAndCommitted + additionalKg) / employee.annualBudgetKg) * 100,
-    ),
-  };
+    additionalKg,
+  });
 }
 
-function daysUntil(date: string, now = new Date()) {
-  const departure = new Date(`${date}T12:00:00`);
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.ceil((departure.getTime() - start.getTime()) / 86_400_000);
-}
-
-function maxStatus(checks: PolicyCheck[]): PolicyStatus {
-  return checks.reduce<PolicyStatus>(
-    (worst, check) =>
-      STATUS_RANK[check.status] > STATUS_RANK[worst] ? check.status : worst,
-    "Compliant",
-  );
+function runPolicyEvaluation(
+  route: DemoRoute,
+  intent: TripIntent,
+  mode: TravelMode,
+  emissionKg: number,
+  employee: Employee,
+  now = new Date(),
+) {
+  return evaluatePolicy({
+    route: {
+      regionType: route.regionType,
+      flightDurationMin: route.flightDurationMin,
+      estimateType: route.estimateType,
+      options: route.options.map((option) => ({
+        mode: option.mode,
+        durationMin: option.durationMin,
+        earliestArrival: option.earliestArrival,
+      })),
+    },
+    intent: {
+      departureDate: intent.departureDate,
+      arriveBy: intent.arriveBy,
+      purpose: intent.purpose,
+    },
+    mode,
+    emissionsKg: emissionKg,
+    employee: {
+      annualBudgetKg: employee.annualBudgetKg,
+      usedKg: employee.usedKg,
+      committedKg: employee.committedKg,
+    },
+    now: now.toISOString(),
+  });
 }
 
 export function evaluatePolicies(
@@ -181,88 +185,7 @@ export function evaluatePolicies(
   employee: Employee,
   now = new Date(),
 ): PolicyCheck[] {
-  const checks: PolicyCheck[] = [];
-  const requiredDays =
-    route.regionType === "intercontinental" ? 21 : route.regionType === "regional" ? 14 : 7;
-  const noticeDays = daysUntil(intent.departureDate, now);
-  checks.push({
-    ruleId: "advance-booking",
-    label: "Advance booking",
-    status: noticeDays >= requiredDays ? "Compliant" : "Review",
-    detail:
-      noticeDays >= requiredDays
-        ? `${noticeDays} days' notice meets the ${requiredDays}-day requirement.`
-        : `${Math.max(0, noticeDays)} days' notice is below the ${requiredDays}-day requirement.`,
-  });
-
-  if (mode === "business") {
-    checks.push({
-      ruleId: "cabin-class",
-      label: "Cabin class",
-      status: route.flightDurationMin < 720 ? "Exception" : "Compliant",
-      detail:
-        route.flightDurationMin < 720
-          ? "Business cabin is an exception for flights under 12 hours."
-          : "Flight duration is at least 12 hours, so business cabin is permitted.",
-    });
-  }
-
-  const feasibleRail = route.options.find(
-    (option) =>
-      option.mode === "train" &&
-      option.durationMin <= 270 &&
-      (!option.earliestArrival || option.earliestArrival <= intent.arriveBy),
-  );
-  if ((mode === "economy" || mode === "business") && feasibleRail) {
-    checks.push({
-      ruleId: "rail-first",
-      label: "Rail first",
-      status: "Review",
-      detail: "A rail option under 4.5 hours meets the requested arrival time.",
-    });
-  }
-
-  if (intent.purpose === "Internal" || intent.purpose === "Enablement") {
-    checks.push({
-      ruleId: "internal-travel",
-      label: "Internal travel",
-      status: mode === "virtual" ? "Compliant" : "Review",
-      detail:
-        mode === "virtual"
-          ? "Virtual meeting satisfies the internal travel preference."
-          : "Internal and Enablement travel should consider a virtual meeting first.",
-    });
-  }
-
-  if (route.estimateType === "modeled" && mode !== "virtual") {
-    checks.push({
-      ruleId: "schedule-verification",
-      label: "Schedule verification",
-      status: "Review",
-      detail: "This modeled route has no live schedule connection; verify availability and timings before booking.",
-    });
-  }
-
-  const budget = calculateBudget(employee, emissionKg);
-  checks.push({
-    ruleId: "carbon-budget",
-    label: "Carbon budget",
-    status: budget.remainingKg >= 0 ? "Compliant" : "Review",
-    detail:
-      budget.remainingKg >= 0
-        ? `${Math.round(budget.remainingKg).toLocaleString()} kg CO₂e remains after this trip.`
-        : `This trip exceeds the annual budget by ${Math.abs(Math.round(budget.remainingKg)).toLocaleString()} kg CO₂e.`,
-  });
-  return checks;
-}
-
-function normalizeLower(value: number, min: number, max: number) {
-  if (max === min) return 1;
-  return 1 - (value - min) / (max - min);
-}
-
-function modeComfort(mode: TravelMode) {
-  return mode === "business" ? 1 : mode === "train" ? 0.8 : mode === "economy" ? 0.55 : 0.45;
+  return runPolicyEvaluation(route, intent, mode, emissionKg, employee, now).conclusions;
 }
 
 export function generateOptions(
@@ -290,7 +213,7 @@ export function generateOptions(
   const rough = feasible.map((estimate) => {
     const cost = estimate.basePrice * intent.travelers;
     const emissionKg = calculateEmissionKg(route, estimate.mode, intent.travelers);
-    const policyChecks = evaluatePolicies(route, intent, estimate.mode, emissionKg, employee, now);
+    const policyResult = runPolicyEvaluation(route, intent, estimate.mode, emissionKg, employee, now);
     return {
       id: `${route.id}-${estimate.mode}`,
       mode: estimate.mode,
@@ -298,8 +221,8 @@ export function generateOptions(
       cost,
       durationMin: estimate.durationMin,
       emissionKg,
-      policyStatus: maxStatus(policyChecks),
-      policyChecks,
+      policyStatus: policyResult.overallStatus,
+      policyChecks: policyResult.conclusions,
       score: 0,
       reason: "",
       tradeoff: "",
@@ -311,26 +234,9 @@ export function generateOptions(
     };
   });
 
-  const costs = rough.map((item) => item.cost);
-  const emissions = rough.map((item) => item.emissionKg);
-  const durations = rough.map((item) => item.durationMin);
-  const scored = rough.map((item) => {
-    const compliance = item.policyStatus === "Compliant" ? 1 : item.policyStatus === "Review" ? 0.45 : 0;
-    const score =
-      35 * compliance +
-      25 * normalizeLower(item.emissionKg, Math.min(...emissions), Math.max(...emissions)) +
-      20 * normalizeLower(item.cost, Math.min(...costs), Math.max(...costs)) +
-      15 * normalizeLower(item.durationMin, Math.min(...durations), Math.max(...durations)) +
-      5 * modeComfort(item.mode);
-    return { ...item, score: Number(score.toFixed(1)) };
-  });
+  const ranked = rankTravelOptions({ options: rough, limit: 3 }).options;
 
-  return scored
-    .sort((a, b) => {
-      const statusDelta = STATUS_RANK[a.policyStatus] - STATUS_RANK[b.policyStatus];
-      return statusDelta || b.score - a.score || a.emissionKg - b.emissionKg;
-    })
-    .slice(0, 3)
+  return ranked
     .map((item, index, options) => {
       const fastest = Math.min(...options.map((option) => option.durationMin));
       const cheapest = Math.min(...options.map((option) => option.cost));
@@ -495,10 +401,27 @@ function parseDepartureDate(input: string, now: Date) {
   }
 
   const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-  const weekday = normalized.match(/\bnext\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
-  if (weekday) {
-    const target = weekdays.indexOf(weekday[1]);
+  const weekdayPattern = "sunday|monday|tuesday|wednesday|thursday|friday|saturday";
+  const nextWeekday = normalized.match(new RegExp(`\\bnext\\s+(${weekdayPattern})\\b`));
+  if (nextWeekday) {
+    const target = weekdays.indexOf(nextWeekday[1]);
     const delta = (target - relative.getDay() + 7) % 7 || 7;
+    relative.setDate(relative.getDate() + delta);
+    return formatLocalDate(relative);
+  }
+
+  const thisWeekday = normalized.match(new RegExp(`\\b(${weekdayPattern})\\s+this\\s+week\\b`));
+  if (thisWeekday) {
+    const target = weekdays.indexOf(thisWeekday[1]);
+    const delta = (target - relative.getDay() + 7) % 7;
+    relative.setDate(relative.getDate() + delta);
+    return formatLocalDate(relative);
+  }
+
+  const nearestWeekday = normalized.match(new RegExp(`\\b(${weekdayPattern})\\b`));
+  if (nearestWeekday) {
+    const target = weekdays.indexOf(nearestWeekday[1]);
+    const delta = (target - relative.getDay() + 7) % 7;
     relative.setDate(relative.getDate() + delta);
     return formatLocalDate(relative);
   }
@@ -529,26 +452,50 @@ function parseDepartureDate(input: string, now: Date) {
 
 export function deterministicParseIntent(input: string, now = new Date()) {
   const normalized = input.toLowerCase();
-  const exactRoute = ROUTES.find(
-    (item) =>
-      normalized.includes(item.origin.toLowerCase()) &&
-      normalized.includes(item.destination.toLowerCase()),
-  );
   const routePhrase = input.match(/\bfrom\s+([a-z .'-]+?)\s+to\s+([a-z .'-]+?)(?=\s+(?:on|for|by|before|with|next|tomorrow)\b|[,.;]|$)/i);
   const originPhrase = routePhrase?.[1] ?? input.match(/\bfrom\s+([a-z .'-]+?)(?=\s+(?:to|on|for|by|before|with|next|tomorrow)\b|[,.;]|$)/i)?.[1] ?? null;
-  const destinationPhrase = routePhrase?.[2] ?? input.match(/\bto\s+([a-z .'-]+?)(?=\s+(?:on|for|by|before|with|next|tomorrow)\b|[,.;]|$)/i)?.[1] ?? null;
+  const destinationPhrase = routePhrase?.[2]
+    ?? input.match(/\bto\s+(?!be\s+in\b)([a-z .'-]+?)(?=\s+(?:on|for|by|before|with|next|tomorrow|and)\b|[,.;]|$)/i)?.[1]
+    ?? input.match(/\b(?:be|meeting|conference|visit)\s+in\s+([a-z .'-]+?)(?=\s+(?:on|for|by|before|with|next|tomorrow)\b|[,.;]|$)/i)?.[1]
+    ?? null;
   const mentionedCities = CITIES
     .map((city) => ({ city: city.name, index: normalized.indexOf(city.name.toLowerCase()) }))
     .filter((match) => match.index >= 0)
     .sort((left, right) => left.index - right.index);
-  const origin = exactRoute?.origin ?? canonicalizeSupportedCity(originPhrase) ?? mentionedCities[0]?.city ?? null;
-  const destination = exactRoute?.destination ?? canonicalizeSupportedCity(destinationPhrase) ?? mentionedCities.find((match) => match.city !== origin)?.city ?? null;
+  const explicitOrigin = canonicalizeSupportedCity(originPhrase);
+  const explicitDestination = canonicalizeSupportedCity(destinationPhrase);
+  const destinationMention = explicitDestination ? mentionedCities.find((match) => match.city === explicitDestination) : undefined;
+  const originBeforeDestination = destinationMention
+    ? mentionedCities.find((match) => match.city !== explicitDestination && match.index < destinationMention.index)?.city
+    : mentionedCities[0]?.city;
+  const origin = explicitOrigin ?? originBeforeDestination ?? null;
+  const destination = explicitDestination ?? mentionedCities.find((match) => match.city !== origin)?.city ?? null;
   const route = origin && destination ? findRoute(origin, destination) : undefined;
   const time = input.match(/(?:by|before)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
-  const travelers = input.match(/(\d+)\s*(?:travellers?|travelers?|people|persons?|employees|人)/i);
-  const travelerCount = travelers ? Number(travelers[1]) : null;
+  const travelers = input.match(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:travellers?|travelers?|people|persons?|employees|人)/i);
+  const numberWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const travelerCount = travelers ? (numberWords[travelers[1].toLowerCase()] ?? Number(travelers[1])) : null;
   const extractedBudget = parseBudgetMention(input);
   const normalizedBudget = normalizeBudgetToUsd({ ...extractedBudget, travelers: travelerCount });
+  const cabinClass = /\bfirst[- ]class\b/.test(normalized)
+    ? "first" as const
+    : /\bbusiness[- ]class\b/.test(normalized)
+      ? "business" as const
+      : /\bpremium[- ]economy\b/.test(normalized)
+        ? "premium_economy" as const
+        : /\beconomy(?:[- ]class)?\b/.test(normalized)
+          ? "economy" as const
+          : null;
+  const explicitMode = /\b(?:want|prefer|choose|request(?:ing)?)\s+(?:to\s+)?(?:fly|flight)\b|\bby air\b|\bfly even\b/.test(normalized)
+    ? "flight" as const
+    : /\b(?:prefer|choose|take)\s+(?:the\s+)?(?:train|rail)\b|\bby rail\b/.test(normalized)
+      ? "train" as const
+      : /\b(?:prefer|choose|use)\s+(?:a\s+)?virtual\b/.test(normalized)
+        ? "virtual" as const
+        : /\b(?:prefer|choose|use|drive)\s+(?:a\s+)?car\b|\bby car\b/.test(normalized)
+          ? "car" as const
+          : null;
+  const preferredMode = explicitMode ?? (cabinClass ? "flight" as const : null);
   const purpose = normalized.includes("internal")
     ? "Internal" as const
     : normalized.includes("enablement") || normalized.includes("training")
@@ -568,6 +515,8 @@ export function deterministicParseIntent(input: string, now = new Date()) {
     purpose,
     budget: normalizedBudget.budget,
     travelers: travelerCount,
+    preferredMode,
+    cabinClass: preferredMode === "flight" && !cabinClass ? "economy" as const : cabinClass,
     note: normalizedBudget.explanation ?? (route
       ? "Structured with deterministic fallback. Obvious city spelling errors are normalized to a supported demo route."
       : "Partial details were extracted; unsupported or missing fields remain blank."),
